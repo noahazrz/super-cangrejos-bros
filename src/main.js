@@ -1372,6 +1372,8 @@ class SuperCangrejosApp {
 		return {
 			x: f.x, y: f.y, vx: f.vx, vy: f.vy, s: f.state, f: f.frame,
 			d: f.damage_percent, st: f.stocks, fa: f.facing, u: f.ult_charge, stn: f.stance,
+			ch: f.charging ? 1 : 0, ct: Math.round(f.kick_charge_time * 100) / 100,
+			inv: f.invulnerable_timer | 0, hf: f.hit_flash | 0,
 		};
 	}
 
@@ -1404,6 +1406,12 @@ class SuperCangrejosApp {
 		f.damage_percent = Number(d.d); f.stocks = d.st | 0;
 		f.facing = d.fa | 0; f.ult_charge = Number(d.u);
 		f.stance = String(d.stn);
+		f.charging = Boolean(d.ch);
+		f.kick_charge_time = Number(d.ct || 0);
+		if (d.inv !== undefined) f.invulnerable_timer = d.inv | 0;
+		f.hit_flash = d.hf !== undefined
+			? (d.hf | 0)
+			: ((f.state === Fighter.St.HIT && f.frame <= 10) ? 1 : 0);
 	}
 
 	_check_smash_blast_zones() {
@@ -1494,6 +1502,7 @@ class SuperCangrejosApp {
 		a.add_ult_charge(raw_dmg);
 
 		if (d.has_armor() && raw_dmg < 20.0) {
+			d.hit_flash = 6;
 			this._play_sfx(this._fx_names(d, "hurt"));
 			return;
 		}
@@ -1512,6 +1521,7 @@ class SuperCangrejosApp {
 		d.on_ground = false;
 		d.state = Fighter.St.HIT;
 		d.stun = clamp(10.0 + pct * 0.12, 10.0, 32.0) | 0;
+		d.hit_flash = 10;
 
 		const stance = a.stance;
 		if (stance === "up" || stance === "air_up") {
@@ -1522,6 +1532,7 @@ class SuperCangrejosApp {
 			d.vy = 8.5 * launch_mult;
 		} else if (atk.knockdown) {
 			d.state = Fighter.St.KNOCKDOWN;
+			d.stun = 0;
 			d.vx = a.facing * base_push * launch_mult;
 			d.vy = -3.5 * launch_mult;
 			this._play_sfx(this._fx_names(d, "knockdown"));
@@ -1557,6 +1568,7 @@ class SuperCangrejosApp {
 				if (a.state === Fighter.St.HOLD && a.grab_target === d) {
 					const dmg = this._scale_damage(a, d, Number(a.grab_cfg.pummel_dmg ?? 2.0));
 					d.damage_percent += dmg;
+					d.hit_flash = 8;
 					a.add_ult_charge(dmg);
 					this.hitstop = 3;
 					this._play_sfx([...this._fx_names(d, "hurt"), ...this._fx_names(d, "hit")]);
@@ -1633,11 +1645,13 @@ class SuperCangrejosApp {
 		d.on_ground = false;
 		d.frame = 0;
 		d.stun = clamp(10.0 + pct * 0.12, 10.0, 32.0) | 0;
+		d.hit_flash = 10;
 		d.state = Fighter.St.HIT;
 		d.vx = dir * Number(t.push) * mult * launch_mult;
 		d.vy = Number(t.vy) * launch_mult;
 		if (t.knockdown) {
 			d.state = Fighter.St.KNOCKDOWN;
+			d.stun = 0;
 			this._play_sfx(this._fx_names(d, "knockdown"));
 		}
 		this._play_sfx([...this._fx_names(d, "hurt"), ...this._fx_names(d, "hit")]);
@@ -1844,6 +1858,7 @@ class SuperCangrejosApp {
 							f.vy = -18.0;
 							f.state = Fighter.St.HIT;
 							f.stun = 35;
+							f.hit_flash = 12;
 							this.hitstop = 20;
 							this._play_sfx(this._fx_names(f, "knockdown"));
 						}
@@ -1885,6 +1900,7 @@ class SuperCangrejosApp {
 					f.vy = -15.0;
 					f.state = Fighter.St.HIT;
 					f.stun = 30;
+					f.hit_flash = 12;
 					this.hitstop = 12;
 					this._play_sfx(this._fx_names(f, "knockdown"));
 				}
@@ -1919,6 +1935,7 @@ class SuperCangrejosApp {
 		a.add_ult_charge(raw_dmg);
 
 		if (d.has_armor() && raw_dmg < 20.0) {
+			d.hit_flash = 6;
 			this._play_sfx(this._fx_names(d, "hurt"));
 			return;
 		}
@@ -1930,6 +1947,7 @@ class SuperCangrejosApp {
 		d.on_ground = false;
 		d.state = Fighter.St.HIT;
 		d.stun = clamp(Number(cfg.stun ?? 18) + pct * 0.08, 12.0, 30.0) | 0;
+		d.hit_flash = 10;
 		d.vx = a.facing * push * launch_mult;
 		d.vy = -4.8 * launch_mult;
 		this.hitstop = 5;
@@ -2197,6 +2215,7 @@ class SuperCangrejosApp {
 			loser.vy = -10.0;
 			loser.state = Fighter.St.HIT;
 			loser.stun = 30;
+			loser.hit_flash = 12;
 			loser.on_ground = false;
 			this.hitstop = 15;
 			this._play_sfx(this._fx_names(loser, "hurt"));

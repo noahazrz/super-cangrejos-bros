@@ -362,6 +362,7 @@ export class Fighter {
 		this.state = Fighter.St.IDLE;
 		this.frame = 0;
 		this.stun = 0;
+		this.hit_flash = 0;
 		this.hit_done = false;
 		this.anim = 0.0;
 		this.color = Color.WHITE;
@@ -481,6 +482,7 @@ export class Fighter {
 		this.state = Fighter.St.IDLE;
 		this.frame = 0;
 		this.stun = 0;
+		this.hit_flash = 0;
 		this.hit_done = false;
 		this.on_ground = false;
 		this.jumps_left = this.max_jumps;
@@ -835,6 +837,8 @@ export class Fighter {
 		if (this.tap_d_timer > 0) this.tap_d_timer -= 1;
 		if (this.drop_timer > 0) this.drop_timer -= 1;
 		if (this.invulnerable_timer > 0) this.invulnerable_timer -= 1;
+		if (this.hit_flash > 0) this.hit_flash -= 1;
+		if (this.state !== St.HIT && this.stun > 0) this.stun = 0;
 		if (this.ko_flash_timer > 0) this.ko_flash_timer -= 1;
 		if (this.buff_timer > 0) this.buff_timer -= 1;
 		if (this.debuff_timer > 0) {

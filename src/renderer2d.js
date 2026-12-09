@@ -10,6 +10,8 @@ export class Renderer2D {
 		this.app = app;
 		this.ctx = null;
 		this.dpr = 1;
+		this._tintCanvas = null;
+		this._tintCtx = null;
 	}
 
 	_nowMs() {
@@ -151,11 +153,27 @@ export class Renderer2D {
 		const isRedTint = modColor.r > 0.9 && modColor.g < 0.5 && modColor.b < 0.5;
 		ctx.save();
 		if (hasAlpha) ctx.globalAlpha = clamp(modColor.a, 0, 1);
-		ctx.drawImage(img, rect.position.x, rect.position.y, rect.size.x, rect.size.y);
-		if (isRedTint) {
-			ctx.globalCompositeOperation = "source-atop";
-			ctx.fillStyle = "rgba(255, 50, 50, 0.45)";
-			ctx.fillRect(rect.position.x, rect.position.y, rect.size.x, rect.size.y);
+		if (isRedTint && typeof document !== "undefined") {
+			if (!this._tintCanvas) {
+				this._tintCanvas = document.createElement("canvas");
+				this._tintCtx = this._tintCanvas.getContext("2d");
+			}
+			const tw = Math.max(1, Math.min(512, Math.ceil(Math.abs(rect.size.x) * 2)));
+			const th = Math.max(1, Math.min(512, Math.ceil(Math.abs(rect.size.y) * 2)));
+			if (this._tintCanvas.width !== tw || this._tintCanvas.height !== th) {
+				this._tintCanvas.width = tw;
+				this._tintCanvas.height = th;
+			}
+			const tctx = this._tintCtx;
+			tctx.globalCompositeOperation = "source-over";
+			tctx.clearRect(0, 0, tw, th);
+			tctx.drawImage(img, 0, 0, tw, th);
+			tctx.globalCompositeOperation = "source-atop";
+			tctx.fillStyle = "rgba(255, 45, 45, 0.52)";
+			tctx.fillRect(0, 0, tw, th);
+			ctx.drawImage(this._tintCanvas, rect.position.x, rect.position.y, rect.size.x, rect.size.y);
+		} else {
+			ctx.drawImage(img, rect.position.x, rect.position.y, rect.size.x, rect.size.y);
 		}
 		ctx.restore();
 	}
@@ -929,7 +947,7 @@ export class Renderer2D {
 			this._drawRect(bar_r, Color.WHITE, false, 1.0);
 		}
 
-		const is_hit = f.state === Fighter.St.HIT || f.stun > 0;
+		const is_hit = f.hit_flash > 0;
 		const char_file = f.char_name.toLowerCase();
 		let tex = null;
 		if (f.state !== Fighter.St.KNOCKDOWN) {
