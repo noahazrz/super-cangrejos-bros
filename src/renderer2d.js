@@ -1,5 +1,5 @@
 import { Color, PI, Rect2, TAU, Vector2, clamp, isValidIntString, lerp } from "./core.js";
-import { Fighter } from "./fighter.js?v=hollowknight6";
+import { Fighter } from "./fighter.js?v=hollowknight7";
 import { InputManager } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
 
@@ -1087,6 +1087,8 @@ export class Renderer2D {
 		this._draw_world_stage();
 		this._draw_fighter(a.p2);
 		this._draw_fighter(a.p1);
+		this._draw_nail_swing_fx(a.p2);
+		this._draw_nail_swing_fx(a.p1);
 		this._draw_hit_slash_fx(a.p2);
 		this._draw_hit_slash_fx(a.p1);
 		this._draw_ultimates();
@@ -1253,44 +1255,61 @@ export class Renderer2D {
 	}
 
 	_hollowknight_slash_sprite(f) {
-		// Drive the nail-slash animation from the attack's own timing so the
-		// swing, up-slash and down-slash (pogo) match the hit windows.
+		// Body pose for the nail swing. The visible blade comes from the slash arc
+		// effect (see _draw_nail_swing_fx), so we only pick poses whose own nail
+		// does not point in the wrong direction.
 		const dt = f.data();
 		const total = Math.max(1, (dt.startup | 0) + (dt.active | 0) + (dt.recovery | 0));
 		const t = clamp(f.frame / total, 0.0, 0.9999);
 		const st = f.stance;
 		if (st === "up" || st === "air_up") {
-			const n = 5;
-			return `slash_up_${Math.min(n - 1, Math.floor(t * n))}`;
+			return `slash_up_${Math.min(4, Math.floor(t * 5))}`;
 		}
 		if (st === "down" || st === "crouch" || st === "air_down") {
-			const n = 5;
-			return `slash_down_${Math.min(n - 1, Math.floor(t * n))}`;
+			// slash_down_* draw the blade pointing up, so keep the body-only pose.
+			return "slash_down_0";
 		}
-		const n = 11;
-		return `slash_${Math.min(n - 1, Math.floor(t * n))}`;
+		// Side swings: upright body frames without the backwards blade.
+		const side = [3, 4, 5, 5, 6, 10];
+		return `slash_${side[Math.min(side.length - 1, Math.floor(t * side.length))]}`;
 	}
 
-	_draw_hit_slash_fx(f) {
-		// Brief slash flash played on every connecting attack. The art faces
-		// left, so it is mirrored/rotated to match the strike direction, drifts
-		// outward and fades smoothly.
-		if (!f || f.hit_slash_fx <= 0) return;
-		const total = 12;
-		const t = clamp((total - f.hit_slash_fx) / total, 0.0, 0.9999);
-		const frame = 2 + Math.min(6, Math.floor(t * 7));
-		const tex = this.app._get_sprite(`res://sprites/hollowknight/hollowknight_dash_slash_effect_${frame}.png`);
-		if (!tex) return;
-
-		// Long axis of the source art runs horizontally and its cutting edge
-		// faces left. Mirror it for rightward strikes and rotate it upright for
-		// vertical strikes so the flash always points where the hit landed.
-		const st = String(f.hit_slash_fx_stance || f.stance || "stand");
+	_nail_dir(f, st) {
 		let dir_x = f.facing;
 		let dir_y = 0.0;
 		if (st === "up" || st === "air_up") { dir_x = 0.0; dir_y = -1.0; }
-		else if (st === "down" || st === "air_down" || (st === "crouch" && f.is_hollowknight())) { dir_x = 0.0; dir_y = 1.0; }
+		else if (st === "down" || st === "crouch" || st === "air_down") { dir_x = 0.0; dir_y = 1.0; }
+		return [dir_x, dir_y];
+	}
 
+	_draw_nail_swing_fx(f) {
+		// Slash arc drawn while the Knight's nail attack is active (Hollow Knight only).
+		if (!f || !f.is_hollowknight() || !f.is_attack_state()) return;
+		if (f.state !== Fighter.St.PUNCH && f.state !== Fighter.St.KICK) return;
+		const dt = f.data();
+		const s0 = dt.startup | 0;
+		const act = Math.max(1, dt.active | 0);
+		if (f.frame < s0 || f.frame > s0 + act + 3) return;
+		const t = clamp((f.frame - s0) / (act + 3), 0.0, 0.9999);
+		this._draw_slash_arc(f, String(f.stance), 2 + Math.min(5, Math.floor(t * 6)), t, 0.95);
+	}
+
+	_draw_hit_slash_fx(f) {
+		// Impact flash on connecting attacks. Hollow Knight only.
+		if (!f || !f.is_hollowknight() || f.hit_slash_fx <= 0) return;
+		const total = 12;
+		const t = clamp((total - f.hit_slash_fx) / total, 0.0, 0.9999);
+		const frame = 2 + Math.min(6, Math.floor(t * 7));
+		const st = String(f.hit_slash_fx_stance || f.stance || "stand");
+		this._draw_slash_arc(f, st, frame, t, Math.pow(1.0 - t, 1.6));
+	}
+
+	_draw_slash_arc(f, st, frame, t, alpha) {
+		const tex = this.app._get_sprite(`res://sprites/hollowknight/hollowknight_dash_slash_effect_${frame}.png`);
+		if (!tex) return;
+		// Source art: long axis horizontal, cutting edge facing left. Mirror it for
+		// rightward strikes and rotate it for vertical strikes.
+		const [dir_x, dir_y] = this._nail_dir(f, st);
 		let rot = 0.0;
 		let flip = 1.0;
 		if (dir_y !== 0.0) {
@@ -1298,23 +1317,17 @@ export class Renderer2D {
 		} else if (dir_x >= 0.0) {
 			flip = -1.0;
 		}
-
-		const long_side = 150.0 * (f.is_madeline() ? 0.6 : 1.0);
-		const w = long_side;
-		const h = long_side * this._texH(tex) / this._texW(tex);
-
+		const w = 150.0;
+		const h = w * this._texH(tex) / this._texW(tex);
 		let base_x = f.x + dir_x * 30.0;
 		let base_y = st === "crouch" ? (f.y - 38.0) : (f.y - 62.0);
 		if (dir_y < 0.0) { base_x = f.x; base_y = f.y - 106.0; }
 		else if (dir_y > 0.0) { base_x = f.x; base_y = f.y - 12.0; }
-
-		// Drift toward the strike direction and fade with a smooth curve.
 		const travel = 8.0 + t * 30.0;
 		const origin = new Vector2(base_x + dir_x * travel, base_y + dir_y * travel);
-		const alpha = clamp(Math.pow(1.0 - t, 1.6), 0.0, 1.0);
 		const grow = 1.0 + t * 0.35;
 		this._applyTransform(origin, rot, new Vector2(grow * flip, grow));
-		this._drawTextureRect(tex, new Rect2(-w * 0.5, -h * 0.5, w, h), Color.WHITE.withAlpha(alpha));
+		this._drawTextureRect(tex, new Rect2(-w * 0.5, -h * 0.5, w, h), Color.WHITE.withAlpha(clamp(alpha, 0.0, 1.0)));
 		this._resetTransform();
 	}
 
@@ -1352,7 +1365,9 @@ export class Renderer2D {
 				// Show the Monarch-Wings flourish for a few frames after the
 				// second jump, then settle back into the normal jump/fall pose.
 				if (f.double_jump_fx > 0) {
-					const idx = clamp(Math.floor((10 - f.double_jump_fx) / 2), 0, 4);
+					// Wings stay spread (frames 0-1) for most of the flourish, then fold.
+					const age = 26 - f.double_jump_fx;
+					const idx = age < 7 ? 0 : (age < 15 ? 1 : (age < 19 ? 2 : (age < 23 ? 3 : 4)));
 					out.push(`double_jump_${idx}`);
 				}
 				out.push(f.vy > 1.0 ? "fall" : "jump", "jump");

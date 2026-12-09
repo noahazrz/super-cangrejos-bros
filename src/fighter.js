@@ -1212,7 +1212,7 @@ export class Fighter {
 					this.air_attacked = false;
 					this.frame = 0;
 					// Brief Monarch-Wings flourish on the Knight's second jump.
-					if (this.is_hollowknight()) this.double_jump_fx = 10;
+					if (this.is_hollowknight()) this.double_jump_fx = 26;
 					if (dirx !== 0) {
 						this.vx = dirx * eff_spd * (this.dashing ? 1.3 : 1.0);
 					}
