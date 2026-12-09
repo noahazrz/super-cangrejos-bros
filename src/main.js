@@ -2317,11 +2317,17 @@ class SuperCangrejosApp {
 		this.duel = { owner, victim, cfg, t: 0, duel_3d: true };
 		this.duel_3d = new Duel3D(this.glCanvas, this.stageEl);
 
-		const owner_name = owner.char_name;
-		const victim_name = victim.char_name;
-		const labels = [`P1 - ${owner_name}`, `${this.vs_bot ? "CPU" : "P2"} - ${victim_name}`];
-		const colors = [owner.color, victim.color];
-		const textures = [this._get_duel_sprite(owner_name), this._get_duel_sprite(victim_name)];
+		// The duel always keeps P1 on the left slot and P2/CPU on the right slot.
+		// Using the ultimate's owner/victim order here made the local player control
+		// the opponent's character whenever the CPU (P2) cast PUJU's ultimate.
+		const d1 = this.p1;
+		const d2 = this.p2;
+		const d1_name = Fighter.display_name(d1.char_name);
+		const d2_name = Fighter.display_name(d2.char_name);
+		const d2_tag = d2.label || (this.vs_bot ? "CPU" : "P2");
+		const labels = [`${d1.label || "P1"} - ${d1_name}`, `${d2_tag} - ${d2_name}`];
+		const colors = [d1.color, d2.color];
+		const textures = [this._get_duel_sprite(d1.char_name), this._get_duel_sprite(d2.char_name)];
 		const bots = [false, this.vs_bot];
 
 		this.duel_3d.finished.connect((w) => this._on_puju_duel_finished(w));
@@ -2341,7 +2347,9 @@ class SuperCangrejosApp {
 
 	_get_duel_sprite(char_name) {
 		const cn = char_name.toLowerCase();
-		for (const path of [`res://sprites/${cn}/${cn}_idle.png`]) {
+		// Prefer the tight portrait crop when available (e.g. Hollow Knight's wide
+		// shared sprite canvas would otherwise look tiny inside the 3D duel).
+		for (const path of [`res://sprites/${cn}/${cn}_portrait.png`, `res://sprites/${cn}/${cn}_idle.png`]) {
 			const tex = this._get_sprite(path);
 			if (tex) {
 				if (cn === "madeline" && typeof document !== "undefined") {
@@ -2379,10 +2387,9 @@ class SuperCangrejosApp {
 	_on_puju_duel_finished(winner_slot) {
 		if (!this.duel || Object.keys(this.duel).length === 0) return;
 
-		const d = this.duel;
-		const owner = d.owner;
-		const victim = d.victim;
-		const fighters_arr = [owner, victim];
+		// The duel slots are always [P1, P2] regardless of who cast the ultimate,
+		// so the winner index must map to the same order.
+		const fighters_arr = [this.p1, this.p2];
 
 		if (winner_slot >= 0 && winner_slot <= 1) {
 			const loser = fighters_arr[1 - winner_slot];
@@ -2396,8 +2403,7 @@ class SuperCangrejosApp {
 			this.hitstop = 15;
 			this._play_sfx(this._fx_names(loser, "hurt"));
 		} else {
-			owner.damage_percent += 30.0;
-			victim.damage_percent += 30.0;
+			for (const f of fighters_arr) f.damage_percent += 30.0;
 			this.hitstop = 8;
 		}
 
