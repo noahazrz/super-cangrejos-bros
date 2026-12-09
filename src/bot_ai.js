@@ -1,0 +1,324 @@
+import { randiRange } from "./core.js";
+import { Fighter } from "./fighter.js";
+
+export class BotAI {
+	static Difficulty = Object.freeze({
+		FACIL: 0,
+		MEDIO: 1,
+		DIFICIL: 2,
+	});
+
+	static decide_input(me, opp, difficulty = BotAI.Difficulty.MEDIO) {
+		const i = {
+			left: false, right: false, up: false, down: false,
+			jump: false, punch: false, kick: false, ultimate: false, grab: false,
+		};
+
+		const dist = Math.abs(opp.x - me.x);
+		const dy = opp.y - me.y;
+		const toward = opp.x > me.x ? "right" : "left";
+		const away = opp.x > me.x ? "left" : "right";
+		let fresh = false;
+
+		const offstage_left = me.x < 360.0;
+		const offstage_right = me.x > 1176.0;
+		const offstage_deep = me.y > 610.0;
+
+		if (!me.on_ground && (offstage_left || offstage_right || offstage_deep)) {
+			const center_x = 768.0;
+			const target_ledge_x = me.x < center_x ? 430.0 : 1100.0;
+			const steer_dir = me.x < target_ledge_x ? "right" : "left";
+			i[steer_dir] = true;
+
+			switch (difficulty) {
+				case BotAI.Difficulty.FACIL:
+					if (me.vy > 1.2 && me.jumps_left > 0 && Math.random() < 0.65) {
+						i.jump = true;
+						i.up = true;
+					} else if (me.jumps_left === 0 && !me.air_attacked && me.vy > 0.5 && Math.random() < 0.5) {
+						i.kick = true;
+						i.up = true;
+					}
+					break;
+				case BotAI.Difficulty.MEDIO:
+					if (me.vy > 0.3 && me.jumps_left > 0) {
+						i.jump = true;
+						i.up = true;
+					} else if (me.jumps_left === 0 && !me.air_attacked && me.vy > 0.0) {
+						i.kick = true;
+						i.up = true;
+					}
+					break;
+				case BotAI.Difficulty.DIFICIL:
+					if ((me.y > 540.0 || Math.abs(me.x - target_ledge_x) > 120.0) && me.jumps_left > 0) {
+						if (me.vy > -2.0) {
+							i.jump = true;
+							i.up = true;
+						}
+					} else if (!me.air_attacked && (me.jumps_left === 0 || me.y > 590.0)) {
+						i.kick = true;
+						i.up = true;
+					}
+					if (dist < 85.0 && !me.air_attacked) {
+						i.kick = true;
+						if (dy < -10.0) i.up = true;
+					}
+					break;
+			}
+			return i;
+		}
+
+		if (me.state === Fighter.St.HOLD) {
+			switch (difficulty) {
+				case BotAI.Difficulty.FACIL:
+					if (me.frame >= 30) i[toward] = true;
+					break;
+				case BotAI.Difficulty.MEDIO:
+					if (me.frame < 18) {
+						i.punch = (me.frame % 8) === 0;
+					} else if (opp.damage_percent > 100.0) {
+						i.up = true;
+					} else {
+						i[toward] = true;
+					}
+					break;
+				case BotAI.Difficulty.DIFICIL: {
+					const max_pummels_time = opp.damage_percent > 60.0 ? 32 : 16;
+					if (me.frame < max_pummels_time) {
+						i.punch = (me.frame % 6) === 0;
+					} else if (opp.damage_percent > 105.0) {
+						i.up = true;
+					} else {
+						const throw_to_edge = me.x < 768.0 ? "left" : "right";
+						i[throw_to_edge] = true;
+					}
+					break;
+				}
+			}
+			return i;
+		}
+
+		if (me.state === Fighter.St.GRABBED) {
+			const mash_speed = difficulty === BotAI.Difficulty.FACIL ? 10 : (difficulty === BotAI.Difficulty.MEDIO ? 6 : 3);
+			i.punch = (me.frame % mash_speed) === 0;
+			i.jump = ((me.frame + 2) % mash_speed) === 0;
+			return i;
+		}
+
+		me.bot_timer -= 1;
+		if (me.bot_timer <= 0) {
+			fresh = true;
+			switch (difficulty) {
+				case BotAI.Difficulty.FACIL: {
+					me.bot_timer = randiRange(26, 44);
+					const r = Math.random();
+					if (dist > 170.0) {
+						if (r < 0.4) me.bot_action = "approach";
+						else if (r < 0.65) me.bot_action = "jump_approach";
+						else if (r < 0.85) me.bot_action = "idle";
+						else me.bot_action = "retreat";
+					} else if (dist > 85.0) {
+						if (r < 0.4) me.bot_action = "approach";
+						else if (r < 0.65) me.bot_action = "kick";
+						else if (r < 0.85) me.bot_action = "punch";
+						else me.bot_action = "idle";
+					} else {
+						if (r < 0.35) me.bot_action = "punch";
+						else if (r < 0.65) me.bot_action = "kick";
+						else if (r < 0.8) me.bot_action = "grab";
+						else me.bot_action = "retreat";
+					}
+					if (me.ult_ready() && r < 0.3 && dist < 220.0) {
+						me.bot_action = "ultimate";
+					}
+					break;
+				}
+
+				case BotAI.Difficulty.MEDIO: {
+					me.bot_timer = randiRange(12, 20);
+					const r = Math.random();
+					if (dist > 160.0) {
+						if (me.ult_ready() && r < 0.6) me.bot_action = "ultimate";
+						else if (r < 0.45) me.bot_action = "approach";
+						else if (r < 0.75) me.bot_action = "jump_kick";
+						else if (r < 0.9) me.bot_action = "double_jump_approach";
+						else me.bot_action = "retreat";
+					} else if (dist > 78.0) {
+						if (r < 0.35) me.bot_action = "kick";
+						else if (r < 0.55) me.bot_action = "down_kick";
+						else if (r < 0.75) me.bot_action = "jump_kick";
+						else if (r < 0.9) me.bot_action = "approach";
+						else me.bot_action = "up_kick";
+					} else {
+						if (dy > 25.0) {
+							me.bot_action = r < 0.55 ? "down_kick" : "down_punch";
+						} else if (dy < -25.0) {
+							me.bot_action = r < 0.55 ? "up_kick" : "up_punch";
+						} else {
+							if (r < 0.28) me.bot_action = "punch";
+							else if (r < 0.52) me.bot_action = "kick";
+							else if (r < 0.7) me.bot_action = "down_kick";
+							else if (r < 0.85) me.bot_action = "grab";
+							else me.bot_action = "retreat";
+						}
+					}
+					if (me.ult_ready() && r < 0.5) {
+						me.bot_action = "ultimate";
+					}
+					break;
+				}
+
+				case BotAI.Difficulty.DIFICIL: {
+					me.bot_timer = randiRange(4, 9);
+					const r = Math.random();
+
+					if (opp.is_invulnerable()) {
+						me.bot_action = dist < 120.0 ? "retreat" : "idle";
+						return BotAI._execute_action(me, opp, i, fresh, toward, away, dy);
+					}
+
+					const upperMe = me.char_name.toUpperCase();
+					if (me.ult_ready() && opp.can_be_hit() && (dist < 260.0 || upperMe === "FRAGA" || upperMe === "DEDIN" || upperMe === "PRIETO")) {
+						me.bot_action = "ultimate";
+						return BotAI._execute_action(me, opp, i, fresh, toward, away, dy);
+					}
+
+					if (opp.is_down() || opp.stun > 0) {
+						if ((upperMe === "PRIETO" || upperMe === "YELLOW") && dist > 90.0) {
+							me.bot_action = "charge_kick";
+						} else if (dist < 80.0) {
+							me.bot_action = r < 0.6 ? "down_kick" : "grab";
+						} else {
+							me.bot_action = "approach";
+						}
+						return BotAI._execute_action(me, opp, i, fresh, toward, away, dy);
+					}
+
+					if (dy < -30.0 && dist < 85.0) {
+						me.bot_action = r < 0.65 ? "up_kick" : "up_punch";
+						return BotAI._execute_action(me, opp, i, fresh, toward, away, dy);
+					}
+
+					const moveset_m = me.moves;
+					const k_reach = Number(moveset_m.kick?.stand?.reach ?? 85.0);
+					const p_reach = Number(moveset_m.punch?.stand?.reach ?? 62.0);
+
+					if (dist > k_reach + 80.0) {
+						if (r < 0.4) me.bot_action = "approach";
+						else if (r < 0.7) me.bot_action = "jump_kick";
+						else if (r < 0.9) me.bot_action = "double_jump_approach";
+						else me.bot_action = "approach";
+					} else if (dist > p_reach + 15.0) {
+						if (opp.is_attack_state() && r < 0.35) me.bot_action = "retreat";
+						else if (r < 0.45) me.bot_action = "kick";
+						else if (r < 0.7) me.bot_action = "down_kick";
+						else if (r < 0.88) me.bot_action = "jump_kick";
+						else me.bot_action = "approach";
+					} else {
+						if (opp.crouching()) {
+							me.bot_action = r < 0.45 ? "grab" : "down_kick";
+						} else if (opp.is_attack_state() && r < 0.3) {
+							me.bot_action = "retreat";
+						} else if (r < 0.3) {
+							me.bot_action = "punch";
+						} else if (r < 0.55) {
+							me.bot_action = "down_kick";
+						} else if (r < 0.8) {
+							me.bot_action = "grab";
+						} else {
+							me.bot_action = "up_kick";
+						}
+					}
+					break;
+				}
+			}
+		}
+
+		return BotAI._execute_action(me, opp, i, fresh, toward, away, dy);
+	}
+
+	static _execute_action(me, _opp, i, fresh, toward, away, dy) {
+		switch (me.bot_action) {
+			case "approach":
+				i[toward] = true;
+				break;
+			case "retreat":
+				i[away] = true;
+				break;
+			case "idle":
+				break;
+			case "double_jump_approach":
+				i.jump = true;
+				i.up = true;
+				i[toward] = true;
+				break;
+			case "jump_approach":
+				if (me.on_ground) {
+					i.jump = true;
+					i.up = true;
+				}
+				i[toward] = true;
+				break;
+			case "jump_kick":
+				if (me.on_ground) {
+					i.jump = true;
+					i.up = true;
+					i[toward] = true;
+				} else if (!me.air_attacked && !me.on_ground) {
+					i.kick = true;
+					if (dy < -20.0) i.up = true;
+					else if (dy > 20.0) i.down = true;
+					else i[toward] = true;
+				}
+				break;
+			case "jump_punch":
+				if (me.on_ground) {
+					i.jump = true;
+					i.up = true;
+					i[toward] = true;
+				} else if (!me.air_attacked && !me.on_ground) {
+					i.punch = true;
+					if (dy < -20.0) i.up = true;
+					else if (dy > 20.0) i.down = true;
+				}
+				break;
+			case "punch":
+				i[toward] = true;
+				if (fresh) i.punch = true;
+				break;
+			case "kick":
+				i[toward] = true;
+				if (fresh) i.kick = true;
+				break;
+			case "up_punch":
+				i.up = true;
+				if (fresh) i.punch = true;
+				break;
+			case "up_kick":
+				i.up = true;
+				if (fresh) i.kick = true;
+				break;
+			case "down_punch":
+				i.down = true;
+				if (fresh) i.punch = true;
+				break;
+			case "down_kick":
+				i.down = true;
+				if (fresh) i.kick = true;
+				break;
+			case "grab":
+				if (fresh) {
+					i.grab = true;
+					i.punch = true;
+				}
+				break;
+			case "charge_kick":
+				i.kick = true;
+				break;
+			case "ultimate":
+				if (fresh) i.ultimate = true;
+				break;
+		}
+		return i;
+	}
+}

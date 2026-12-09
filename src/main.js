@@ -1,0 +1,2229 @@
+import { AudioManager } from "./audio_manager.js";
+import { BotAI } from "./bot_ai.js";
+import {
+	Color, PI, Rect2, TAU, Vector2, clamp,
+	isTouchDevice, isValidIntString, lerp, randfRange, resPath,
+} from "./core.js";
+import { DiscordRPC } from "./discord_rpc.js";
+import { Duel3D } from "./duel3d.js";
+import { Fighter } from "./fighter.js";
+import {
+	ACTION_ORDER, DEFAULT_P1_KEYS, DEFAULT_P1_PAD, DEFAULT_P2_KEYS, DEFAULT_P2_PAD,
+	InputManager, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y,
+	JOY_BUTTON_A, JOY_BUTTON_B, JOY_BUTTON_BACK, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT,
+	JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_UP, JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER,
+	JOY_BUTTON_START, JOY_BUTTON_X, JOY_BUTTON_Y, PAD_DEADZONE,
+	clearAllKeys, getConnectedGamepads, getJoyAxis, isJoyButtonPressed,
+	setMouseButton, setPhysicalKey,
+} from "./input_manager.js";
+import { NetworkManager } from "./network_manager.js";
+import { NetworkUI } from "./network_ui.js";
+import { Renderer2D } from "./renderer2d.js";
+import { StageData } from "./stage_data.js";
+import { TouchControls } from "./touch_controls.js";
+
+const W = 1152.0;
+const H = 648.0;
+const ROUND_TIME = 5 * 60 * 60;
+const CONFIG_PATH = "scb_settings_v1";
+const SEL_COLS = 5;
+const UT_SOUL_SPEED = 4.2;
+const GRAB_KEYS = { 1: "KeyH", 2: "KeyP" };
+
+const THROWS = {
+	fwd: { dmg: 8.0, push: 9.0, vy: -5.0 },
+	back: { dmg: 9.0, push: 10.0, vy: -5.5 },
+	up: { dmg: 7.0, push: 1.5, vy: -11.5 },
+	down: { dmg: 6.0, push: 3.5, vy: -3.0, knockdown: true },
+};
+
+// Bundled asset sets so missing optional poses don't emit browser 404 errors
+const KNOWN_SPRITES = new Set([
+	"sprites/alba/alba_crouch.png",
+	"sprites/alba/alba_idle.png",
+	"sprites/alba/alba_jump.png",
+	"sprites/alba/alba_kick.png",
+	"sprites/alba/alba_punch.png",
+	"sprites/alba/alba_punch_up.png",
+	"sprites/alba/alba_walking_1.png",
+	"sprites/alba/alba_walking_2.png",
+	"sprites/daria/daria_crouch.png",
+	"sprites/daria/daria_idle.png",
+	"sprites/daria/daria_jump.png",
+	"sprites/daria/daria_kick.png",
+	"sprites/daria/daria_punch_down.png",
+	"sprites/daria/daria_punch.png",
+	"sprites/daria/daria_punch_up.png",
+	"sprites/daria/daria_walking_1.png",
+	"sprites/daria/daria_walking_2.png",
+	"sprites/dedin/dedin_attack.png",
+	"sprites/dedin/dedin_idle.png",
+	"sprites/dedin/dedin_jump.png",
+	"sprites/dedin/dedin_kick_down.png",
+	"sprites/dedin/dedin_kick.png",
+	"sprites/dedin/dedin_kick_up.png",
+	"sprites/dedin/dedin_punch_down.png",
+	"sprites/dedin/dedin_punch.png",
+	"sprites/dedin/dedin_punch_up.png",
+	"sprites/dedin/dedin_ultimate.png",
+	"sprites/dedin/dedin_walking_1.png",
+	"sprites/dedin/dedin_walking_2.png",
+	"sprites/fraga/fraga_idle.png",
+	"sprites/fraga/fraga_jump.png",
+	"sprites/fraga/fraga_kick.png",
+	"sprites/fraga/fraga_kick_up.png",
+	"sprites/fraga/fraga_punch_down.png",
+	"sprites/fraga/fraga_punch.png",
+	"sprites/fraga/fraga_punch_up.png",
+	"sprites/fraga/fraga_walking_1.png",
+	"sprites/fraga/fraga_walking_2.png",
+	"sprites/fraga/hadouken.png",
+	"sprites/prieto/prieto_crouch.png",
+	"sprites/prieto/prieto_idle.png",
+	"sprites/prieto/prieto_jump.png",
+	"sprites/prieto/prieto_punch_down.png",
+	"sprites/prieto/prieto_punch.png",
+	"sprites/prieto/prieto_punch_up.png",
+	"sprites/prieto/prieto_walking_1.png",
+	"sprites/prieto/prieto_walking_2.png",
+	"sprites/prieto/prieto_walk.png",
+	"sprites/ultimates/cow.png",
+]);
+
+const KNOWN_BACKGROUNDS = new Map([
+	["aviles", "backgrounds/aviles.png"],
+	["bosque", "backgrounds/bosque.png"],
+	["cacho", "backgrounds/cacho.jpg"],
+	["candas", "backgrounds/candas.jpg"],
+	["carreno_miranda", "backgrounds/carreno_miranda.jpg"],
+	["ciudad", "backgrounds/ciudad.png"],
+	["delfin", "backgrounds/delfin.png"],
+	["desierto", "backgrounds/desierto.png"],
+	["gijon", "backgrounds/gijon.png"],
+	["la_rocica", "backgrounds/la_rocica.jpg"],
+	["oviedo", "backgrounds/oviedo.jpg"],
+	["sonia", "backgrounds/sonia.png"],
+]);
+
+const Page = Object.freeze({
+	MODE: 0,
+	SELECT: 1,
+	STAGE_SELECT: 2,
+	FIGHT: 3,
+	OPTIONS: 4,
+	PAUSE: 5,
+	ONLINE_UI: 6,
+});
+
+class SuperCangrejosApp {
+	constructor() {
+		this.W = W;
+		this.H = H;
+		this.Page = Page;
+
+		this.p1_keys = { ...DEFAULT_P1_KEYS };
+		this.p2_keys = { ...DEFAULT_P2_KEYS };
+		this.p1_pad = { ...DEFAULT_P1_PAD };
+		this.p2_pad = { ...DEFAULT_P2_PAD };
+
+		this.chars = [
+			{ name: "FRAGA", color: Color.fromHex("e63946") },
+			{ name: "ALBA", color: Color.fromHex("3a86ff") },
+			{ name: "DARIA", color: Color.fromHex("2ecc71") },
+			{ name: "PRIETO", color: Color.fromHex("ffd166") },
+			{ name: "PUJU", color: Color.fromHex("b5179e") },
+			{ name: "DEDIN", color: Color.fromHex("ff7b00") },
+			{ name: "07", color: new Color(0.3, 0.3, 0.3) },
+			{ name: "08", color: new Color(0.3, 0.3, 0.3) },
+			{ name: "09", color: new Color(0.3, 0.3, 0.3) },
+			{ name: "10", color: new Color(0.3, 0.3, 0.3) },
+			{ name: "11", color: new Color(0.3, 0.3, 0.3) },
+			{ name: "12", color: new Color(0.3, 0.3, 0.3) },
+			{ name: "13", color: new Color(0.3, 0.3, 0.3) },
+			{ name: "14", color: new Color(0.3, 0.3, 0.3) },
+			{ name: "15", color: new Color(0.3, 0.3, 0.3) },
+			{ name: "16", color: new Color(0.3, 0.3, 0.3) },
+			{ name: "17", color: new Color(0.3, 0.3, 0.3) },
+			{ name: "18", color: new Color(0.3, 0.3, 0.3) },
+			{ name: "19", color: new Color(0.3, 0.3, 0.3) },
+			{ name: "20", color: new Color(0.3, 0.3, 0.3) },
+		];
+
+		this.stages = StageData.STAGES;
+		this.stage_idx = 0;
+		this.page = Page.MODE;
+		this.previous_page = Page.MODE;
+		this.mode_idx = 0;
+		this.vs_bot = true;
+		this.cpu_difficulty = 1;
+		this.CPU_DIFFICULTY_NAMES = ["FÁCIL", "MEDIO", "DIFÍCIL"];
+		this.CPU_DIFFICULTY_COLORS = [Color.fromHex("2ecc71"), Color.fromHex("ffd166"), Color.fromHex("ff4d6d")];
+
+		this.p1_idx = 0;
+		this.p2_idx = 1;
+		this.p1_locked = false;
+		this.p2_locked = false;
+
+		this.opt_tab = 0;
+		this.opt_row = 0;
+		this.rebind_target = null;
+		this.pause_idx = 0;
+
+		this.bg_cache = new Map();
+		this.sprite_cache = new Map();
+
+		this.p1 = null;
+		this.p2 = null;
+		this.hitstop = 0;
+		this.intro = 0;
+		this.time_left = ROUND_TIME;
+		this.round_over = false;
+		this.over_timer = 0;
+		this.result_text = "";
+		this.debug_boxes = false;
+
+		this.ultimates_live = [];
+		this.undertale = {};
+		this.duel = {};
+		this.duel_3d = null;
+		this.blast_effects = [];
+
+		this.cam_center = new Vector2(768.0, 432.0);
+		this.cam_zoom = 0.75;
+		this.world_mode = false;
+
+		this.audio = new AudioManager();
+		this.music_muted = false;
+		this.last_state = new Map();
+		this._discord = new DiscordRPC();
+
+		this._padPrevButtons = new Map();
+		this._stick_nav_prev = new Map();
+		this.network_ui = null;
+
+		this.stageEl = document.getElementById("stage");
+		this.glCanvas = document.getElementById("gl-canvas");
+		this.gameCanvas = document.getElementById("game-canvas");
+		this.touchCanvas = document.getElementById("touch-canvas");
+		this.uiRoot = document.getElementById("ui-root");
+
+		this.ctx = this.gameCanvas.getContext("2d");
+		this.renderer = new Renderer2D(this);
+		this.touchControls = new TouchControls(this, this.touchCanvas, this.stageEl);
+
+		this._lastTime = 0;
+		this._accum = 0;
+	}
+
+	init() {
+		this._load_settings();
+		this.audio.setup();
+		this._discord_update_menu();
+
+		NetworkManager.server_disconnected.connect(() => this._on_network_disconnect());
+		NetworkManager.message_received.connect((m) => this._on_net_message(m));
+		NetworkManager.player_disconnected.connect(() => {
+			if (this.page === Page.FIGHT || this.page === Page.SELECT || this.page === Page.STAGE_SELECT) {
+				NetworkManager.disconnect_game();
+				this._on_network_disconnect();
+			}
+		});
+
+		this._bindBrowserEvents();
+		this._resizeCanvas();
+
+		this._lastTime = performance.now();
+		const loop = (now) => {
+			const dt = Math.min(0.1, Math.max(0, (now - this._lastTime) / 1000.0));
+			this._lastTime = now;
+			this._accum += dt;
+
+			const step = 1.0 / 60.0;
+			let subSteps = 0;
+			while (this._accum >= step && subSteps < 6) {
+				this._physicsTick(step);
+				this._accum -= step;
+				subSteps++;
+			}
+
+			this._renderFrame();
+			requestAnimationFrame(loop);
+		};
+		requestAnimationFrame(loop);
+	}
+
+	_resizeCanvas() {
+		const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+		const tw = Math.round(W * dpr);
+		const th = Math.round(H * dpr);
+		if (this.gameCanvas.width !== tw || this.gameCanvas.height !== th) {
+			this.gameCanvas.width = tw;
+			this.gameCanvas.height = th;
+		}
+		this._dpr = dpr;
+	}
+
+	_bindBrowserEvents() {
+		window.addEventListener("resize", () => this._resizeCanvas());
+		window.addEventListener("blur", () => clearAllKeys());
+
+		const unlockAudio = () => this.audio.unlock();
+		window.addEventListener("pointerdown", unlockAudio, { passive: true });
+		window.addEventListener("touchstart", unlockAudio, { passive: true });
+		window.addEventListener("keydown", unlockAudio, { passive: true });
+
+		window.addEventListener("keydown", (e) => {
+			this.audio.unlock();
+			if (this.page === Page.ONLINE_UI) return;
+			const code = e.code || e.key;
+			// Prevent scrolling / browser shortcuts on game keys
+			if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab", "F1"].includes(code)) {
+				e.preventDefault();
+			}
+			const isRepeat = e.repeat;
+			setPhysicalKey(code, true);
+			if (!isRepeat) {
+				this._handleKeyPress(code, e.altKey);
+			}
+		});
+
+		window.addEventListener("keyup", (e) => {
+			const code = e.code || e.key;
+			setPhysicalKey(code, false);
+		});
+
+		this.gameCanvas.addEventListener("mousedown", (e) => {
+			this.audio.unlock();
+			setMouseButton(e.button, true);
+			if (this.page !== Page.FIGHT && this.page !== Page.ONLINE_UI) {
+				const rect = this.gameCanvas.getBoundingClientRect();
+				const lx = ((e.clientX - rect.left) / Math.max(rect.width, 1)) * W;
+				const ly = ((e.clientY - rect.top) / Math.max(rect.height, 1)) * H;
+				this._handlePointerMenuClick(new Vector2(lx, ly));
+			} else if (this.page === Page.FIGHT && this.round_over && this.over_timer > 60) {
+				this._on_confirm(1);
+			}
+		});
+
+		window.addEventListener("mouseup", (e) => {
+			setMouseButton(e.button, false);
+		});
+	}
+
+	_handlePointerMenuClick(pos) {
+		if (this.rebind_target != null) {
+			this.rebind_target = null;
+			this._play_sfx(["menu_back"]);
+			return;
+		}
+
+		if (this.page === Page.MODE) {
+			const btn_w = 440.0, btn_h = 48.0, btn_x = (W - btn_w) * 0.5;
+			for (let i = 0; i < 5; i++) {
+				const r = new Rect2(btn_x, 230.0 + i * 62.0, btn_w, btn_h);
+				if (r.hasPoint(pos)) {
+					this.mode_idx = i;
+					this._on_confirm(1);
+					return;
+				}
+			}
+		} else if (this.page === Page.SELECT) {
+			for (let i = 0; i < this.chars.length; i++) {
+				if (this._cell_rect(i).hasPoint(pos)) {
+					if (NetworkManager.is_online) {
+						if (NetworkManager.is_host && !this.p1_locked) {
+							this.p1_idx = i;
+							this._play_sfx(["menu_move"]);
+							this._on_confirm(1);
+						} else if (!NetworkManager.is_host && !this.p2_locked) {
+							this._send_client_pick(i);
+						}
+					} else if (!this.p1_locked) {
+						this.p1_idx = i;
+						this._play_sfx(["menu_move"]);
+						this._on_confirm(1);
+					} else if (!this.vs_bot && !this.p2_locked) {
+						this.p2_idx = i;
+						this._play_sfx(["menu_move"]);
+						this._on_confirm(2);
+					}
+					return;
+				}
+			}
+			// Click difficulty badge on right card
+			if (this.vs_bot && !NetworkManager.is_online) {
+				const diffR = new Rect2(606.0 + 102.0, 295.0 + 14.0, 216.0, 26.0);
+				if (diffR.hasPoint(pos)) {
+					this.cpu_difficulty = (this.cpu_difficulty + 1) % 3;
+					this._save_settings();
+					this._play_sfx(["menu_move"]);
+					return;
+				}
+			}
+			// Click P1/P2 card confirm prompt to toggle lock
+			const p1Prompt = new Rect2(28.0, 574.0, 528.0, 26.0);
+			if (p1Prompt.hasPoint(pos) && (!NetworkManager.is_online || NetworkManager.is_host)) {
+				this._on_confirm(1);
+				return;
+			}
+			const p2Prompt = new Rect2(596.0, 574.0, 528.0, 26.0);
+			if (p2Prompt.hasPoint(pos) && !this.vs_bot && (!NetworkManager.is_online || !NetworkManager.is_host)) {
+				this._on_confirm(2);
+				return;
+			}
+		} else if (this.page === Page.STAGE_SELECT) {
+			if (NetworkManager.is_online && !NetworkManager.is_host) return;
+			const grid_ox = 24.0, grid_oy = 74.0, card_w = 136.0, card_h = 158.0, gap_x = 12.0, gap_y = 12.0;
+			for (let i = 0; i < this.stages.length; i++) {
+				const col = i % 4;
+				const row = Math.floor(i / 4);
+				const r = new Rect2(grid_ox + col * (card_w + gap_x), grid_oy + row * (card_h + gap_y), card_w, card_h);
+				if (r.hasPoint(pos)) {
+					if (this.stage_idx === i) {
+						this._on_confirm(1);
+					} else {
+						this.stage_idx = i;
+						this._play_sfx(["menu_move"]);
+						if (NetworkManager.is_online && NetworkManager.is_host) this._send_menu_state();
+					}
+					return;
+				}
+			}
+			const goBtn = new Rect2(646.0, 372.0, 466.0, 48.0);
+			if (goBtn.hasPoint(pos)) {
+				this._on_confirm(1);
+				return;
+			}
+		} else if (this.page === Page.OPTIONS) {
+			const tab_w = 155.0, tab_gap = 10.0, tab_ox = (W - (5 * tab_w + 4 * tab_gap)) * 0.5, tab_y = 115.0;
+			for (let t = 0; t < 5; t++) {
+				const tr = new Rect2(tab_ox + t * (tab_w + tab_gap), tab_y, tab_w, 36.0);
+				if (tr.hasPoint(pos)) {
+					this.opt_tab = t;
+					this.opt_row = 0;
+					this._play_sfx(["menu_move"]);
+					return;
+				}
+			}
+			const box_x = (W - 780.0) * 0.5, box_y = 190.0;
+			if (this.opt_tab <= 3) {
+				const count = ACTION_ORDER.length + 2;
+				for (let r = 0; r < count; r++) {
+					const rowR = new Rect2(box_x + 20.0, box_y + 12.0 + r * 35.0, 740.0, 28.0);
+					if (rowR.hasPoint(pos)) {
+						this.opt_row = r;
+						this._on_confirm(1);
+						return;
+					}
+				}
+			} else {
+				for (let s = 0; s < 6; s++) {
+					const rowR = new Rect2(box_x + 30.0, box_y + 22.0 + s * 48.0, 720.0, 38.0);
+					if (rowR.hasPoint(pos)) {
+						this.opt_row = s;
+						this._on_confirm(1);
+						return;
+					}
+				}
+			}
+		} else if (this.page === Page.PAUSE) {
+			const card_x = (W - 420.0) * 0.5, card_y = (H - 350.0) * 0.5;
+			for (let i = 0; i < 4; i++) {
+				const br = new Rect2(card_x + 30.0, card_y + 90.0 + i * 54.0, 360.0, 42.0);
+				if (br.hasPoint(pos)) {
+					this.pause_idx = i;
+					this._on_confirm(1);
+					return;
+				}
+			}
+		}
+	}
+
+	_on_network_disconnect() {
+		if (this.page === Page.FIGHT || this.page === Page.SELECT || this.page === Page.STAGE_SELECT) {
+			this.page = Page.MODE;
+			this._discord_update_menu();
+		}
+	}
+
+	_save_settings() {
+		InputManager.save_settings(CONFIG_PATH, this.p1_keys, this.p2_keys, this.p1_pad, this.p2_pad, this.music_muted, this.debug_boxes, this.cpu_difficulty);
+	}
+
+	_load_settings() {
+		const s = InputManager.load_settings(CONFIG_PATH);
+		this.p1_keys = s.p1_keys;
+		this.p2_keys = s.p2_keys;
+		this.p1_pad = s.p1_pad;
+		this.p2_pad = s.p2_pad;
+		this.music_muted = s.music_muted;
+		this.debug_boxes = s.debug_boxes;
+		this.cpu_difficulty = clamp(s.cpu_difficulty | 0, 0, 2);
+		this.audio.set_muted(this.music_muted);
+	}
+
+	_discord_update_state() {
+		if (this.page === Page.FIGHT) this._discord_update_fight();
+		else if (this.page === Page.SELECT || this.page === Page.STAGE_SELECT) this._discord_update_selecting();
+		else this._discord_update_menu();
+	}
+
+	_discord_update_fight() {
+		if (!this.p1 || !this.p2) return;
+		const st = this.stages[this.stage_idx];
+		const opp = this.p2.char_name || "???";
+		const mode = NetworkManager.is_online ? "ONLINE" : (this.vs_bot ? "CPU" : "P2");
+		this._discord.update(`⚔️ Luchando en ${st.name}`, `vs ${opp} (${mode}) • ${this.chars[this.p1_idx].name}`);
+	}
+
+	_discord_update_selecting() {
+		this._discord.update("🎮 Eligiendo personaje...", "Super Cangrejos Bros");
+	}
+
+	_discord_update_menu() {
+		this._discord.update("📋 En el menú principal", "Super Cangrejos Bros");
+	}
+
+	_fx_names(f, event, variant = "") {
+		return this.audio.fx_names(f, event, variant);
+	}
+
+	_play_sfx(names) {
+		this.audio.play_sfx(names);
+	}
+
+	_update_music() {
+		this.audio.update_music(this.page === Page.FIGHT);
+	}
+
+	_toggle_music() {
+		this.audio.toggle_music();
+		this.music_muted = this.audio.music_muted;
+	}
+
+	_sound_events(f) {
+		const prev = this.last_state.get(f) ?? Fighter.St.IDLE;
+		if (f.state !== prev) {
+			if (f.state === Fighter.St.PUNCH) this._play_sfx(this._fx_names(f, "punch", f.stance));
+			else if (f.state === Fighter.St.KICK) this._play_sfx(this._fx_names(f, "kick", f.stance));
+			else if (f.state === Fighter.St.GRAB) this._play_sfx(this._fx_names(f, "punch", "stand"));
+			else if (f.state === Fighter.St.JUMP) {
+				if (prev === Fighter.St.IDLE || prev === Fighter.St.WALK || prev === Fighter.St.CROUCH) {
+					this._play_sfx(this._fx_names(f, "jump"));
+				}
+			}
+		}
+		this.last_state.set(f, f.state);
+	}
+
+	_get_sprite(path) {
+		if (this.sprite_cache.has(path)) {
+			const cached = this.sprite_cache.get(path);
+			return cached && cached.complete && cached.naturalWidth > 0 ? cached : null;
+		}
+		const rel = resPath(path);
+		if (!KNOWN_SPRITES.has(rel)) {
+			this.sprite_cache.set(path, null);
+			return null;
+		}
+		const img = new Image();
+		img.src = rel;
+		this.sprite_cache.set(path, img);
+		return img.complete && img.naturalWidth > 0 ? img : null;
+	}
+
+	_get_bg_texture(path) {
+		if (this.bg_cache.has(path)) {
+			const cached = this.bg_cache.get(path);
+			return cached && cached.complete && cached.naturalWidth > 0 ? cached : null;
+		}
+		const rel = resPath(path);
+		const file = rel.split("/").pop() || "";
+		const stem = file.replace(/\.[^/.]+$/, "");
+		const resolved = KNOWN_BACKGROUNDS.get(stem) || rel;
+		const img = new Image();
+		img.src = resolved;
+		this.bg_cache.set(path, img);
+		return img.complete && img.naturalWidth > 0 ? img : null;
+	}
+
+	_handleKeyPress(k, altPressed = false) {
+		if (this.page === Page.ONLINE_UI) return;
+
+		if (this.rebind_target != null) {
+			if (k === "Escape") {
+				this.rebind_target = null;
+				this._play_sfx(["menu_back"]);
+				return;
+			}
+			if (this.rebind_target.device === "keys") {
+				const act = this.rebind_target.action;
+				if (this.rebind_target.player === 1) this.p1_keys[act] = k;
+				else this.p2_keys[act] = k;
+				this.rebind_target = null;
+				this._save_settings();
+				this._play_sfx(["menu_select"]);
+				return;
+			}
+			return;
+		}
+
+		if (k === "F1") {
+			this.debug_boxes = !this.debug_boxes;
+			this._save_settings();
+			return;
+		}
+		if (k === "KeyM") {
+			this._toggle_music();
+			this._save_settings();
+			return;
+		}
+		if (k === "F10" || k === "F11" || (k === "Enter" && altPressed)) {
+			this._toggle_fullscreen();
+			return;
+		}
+
+		if (k === "KeyW" || k === "ArrowUp") this._on_nav(1, "up");
+		else if (k === "KeyS" || k === "ArrowDown") this._on_nav(1, "down");
+		else if (k === "KeyA" || k === "ArrowLeft") this._on_nav(1, "left");
+		else if (k === "KeyD" || k === "ArrowRight") this._on_nav(1, "right");
+
+		if (k === "KeyJ" || k === "Space" || k === "Enter" || k === "NumpadEnter" || k === this.p1_keys.punch || k === this.p1_keys.jump) {
+			this._on_confirm(1);
+		} else if (k === "Numpad1" || k === "Numpad2" || k === "Numpad0" || k === this.p2_keys.punch || k === this.p2_keys.jump) {
+			this._on_confirm(2);
+		}
+
+		if (this.page === Page.SELECT && (k === "KeyC" || k === "KeyT" || k === "Tab")) {
+			this.cpu_difficulty = (this.cpu_difficulty + 1) % 3;
+			this._save_settings();
+			this._play_sfx(["menu_move"]);
+			return;
+		}
+
+		if (k === "Escape") this._on_cancel();
+		if (k === "Tab" || k === "KeyO") this._on_menu_button();
+		if (k === "KeyQ" || k === "KeyA") this._on_tab(-1);
+		else if (k === "KeyE" || k === "KeyD") this._on_tab(1);
+	}
+
+	_pollGamepads() {
+		if (this.page === Page.ONLINE_UI) return;
+		const connected = getConnectedGamepads();
+		for (let devIdx = 0; devIdx < connected.length; devIdx++) {
+			const pad = connected[devIdx];
+			const p_id = devIdx === 1 ? 2 : 1;
+			const prevBtns = this._padPrevButtons.get(pad.index) || [];
+
+			for (let b = 0; b < pad.buttons.length; b++) {
+				const down = isJoyButtonPressed(pad, b);
+				const was = Boolean(prevBtns[b]);
+				prevBtns[b] = down;
+
+				if (down && !was) {
+					if (this.rebind_target != null) {
+						if (b === JOY_BUTTON_BACK || b === JOY_BUTTON_START) {
+							this.rebind_target = null;
+							this._play_sfx(["menu_back"]);
+						} else if (this.rebind_target.device === "pad") {
+							const act = this.rebind_target.action;
+							if (this.rebind_target.player === 1) this.p1_pad[act] = b;
+							else this.p2_pad[act] = b;
+							this.rebind_target = null;
+							this._save_settings();
+							this._play_sfx(["menu_select"]);
+						}
+						continue;
+					}
+
+					switch (b) {
+						case JOY_BUTTON_DPAD_UP: this._on_nav(p_id, "up"); break;
+						case JOY_BUTTON_DPAD_DOWN: this._on_nav(p_id, "down"); break;
+						case JOY_BUTTON_DPAD_LEFT: this._on_nav(p_id, "left"); break;
+						case JOY_BUTTON_DPAD_RIGHT: this._on_nav(p_id, "right"); break;
+						case JOY_BUTTON_A:
+							if (this.page !== Page.FIGHT || (this.round_over && this.over_timer > 60)) {
+								this._on_confirm(p_id);
+							}
+							break;
+						case JOY_BUTTON_B:
+						case JOY_BUTTON_BACK:
+							this._on_cancel();
+							break;
+						case JOY_BUTTON_START:
+							this._on_menu_button();
+							break;
+						case JOY_BUTTON_LEFT_SHOULDER:
+							if (this.page === Page.SELECT) {
+								this.cpu_difficulty = (this.cpu_difficulty - 1 + 3) % 3;
+								this._save_settings();
+								this._play_sfx(["menu_move"]);
+							} else this._on_tab(-1);
+							break;
+						case JOY_BUTTON_RIGHT_SHOULDER:
+							if (this.page === Page.SELECT) {
+								this.cpu_difficulty = (this.cpu_difficulty + 1) % 3;
+								this._save_settings();
+								this._play_sfx(["menu_move"]);
+							} else this._on_tab(1);
+							break;
+						case JOY_BUTTON_X:
+						case JOY_BUTTON_Y:
+							if (this.page === Page.SELECT) {
+								this.cpu_difficulty = (this.cpu_difficulty + 1) % 3;
+								this._save_settings();
+								this._play_sfx(["menu_move"]);
+							}
+							break;
+					}
+				}
+			}
+			this._padPrevButtons.set(pad.index, prevBtns);
+
+			// Stick navigation
+			if (this.rebind_target == null) {
+				const ax = getJoyAxis(pad, JOY_AXIS_LEFT_X);
+				const ay = getJoyAxis(pad, JOY_AXIS_LEFT_Y);
+				const dir_x = ax > PAD_DEADZONE ? 1 : (ax < -PAD_DEADZONE ? -1 : 0);
+				const dir_y = ay > PAD_DEADZONE ? 1 : (ay < -PAD_DEADZONE ? -1 : 0);
+				const cur = this._stick_nav_prev.get(pad.index) || { x: 0, y: 0 };
+				if (dir_x !== cur.x) {
+					if (dir_x > 0) this._on_nav(p_id, "right");
+					else if (dir_x < 0) this._on_nav(p_id, "left");
+				}
+				if (dir_y !== cur.y) {
+					if (dir_y > 0) this._on_nav(p_id, "down");
+					else if (dir_y < 0) this._on_nav(p_id, "up");
+				}
+				this._stick_nav_prev.set(pad.index, { x: dir_x, y: dir_y });
+			}
+		}
+	}
+
+	_on_nav(p_id, dir) {
+		if (NetworkManager.is_online && (this.page === Page.SELECT || this.page === Page.STAGE_SELECT)) {
+			if (!NetworkManager.is_host) p_id = 2;
+			if (NetworkManager.is_host && p_id === 2) return;
+			if (!NetworkManager.is_host) {
+				NetworkManager.send_message({ type: "menu_nav", p: p_id, dir });
+				return;
+			}
+		}
+
+		switch (this.page) {
+			case Page.MODE:
+				if (dir === "up" || dir === "left") {
+					this.mode_idx = (this.mode_idx - 1 + 5) % 5;
+					this._play_sfx(["menu_move"]);
+				} else if (dir === "down" || dir === "right") {
+					this.mode_idx = (this.mode_idx + 1) % 5;
+					this._play_sfx(["menu_move"]);
+				}
+				break;
+
+			case Page.SELECT: {
+				const dx = dir === "right" ? 1 : (dir === "left" ? -1 : 0);
+				const dy = dir === "down" ? 1 : (dir === "up" ? -1 : 0);
+				if (p_id === 1 && !this.p1_locked) {
+					const prev = this.p1_idx;
+					this.p1_idx = this._move_cursor(this.p1_idx, dx, dy);
+					if (this.p1_idx !== prev) this._play_sfx(["menu_move"]);
+				} else if ((p_id === 2 || this.vs_bot) && !this.p2_locked) {
+					const prev = this.p2_idx;
+					this.p2_idx = this._move_cursor(this.p2_idx, dx, dy);
+					if (this.p2_idx !== prev) this._play_sfx(["menu_move"]);
+				}
+				break;
+			}
+
+			case Page.STAGE_SELECT: {
+				if (NetworkManager.is_online && !NetworkManager.is_host) return;
+				const n = this.stages.length;
+				const prev = this.stage_idx;
+				if (dir === "left") this.stage_idx = (this.stage_idx - 1 + n) % n;
+				else if (dir === "right") this.stage_idx = (this.stage_idx + 1) % n;
+				else if (dir === "up") this.stage_idx = (this.stage_idx - 4 + n) % n;
+				else if (dir === "down") this.stage_idx = (this.stage_idx + 4) % n;
+				if (this.stage_idx !== prev) this._play_sfx(["menu_move"]);
+				break;
+			}
+
+			case Page.PAUSE:
+				if (dir === "up" || dir === "left") {
+					this.pause_idx = (this.pause_idx - 1 + 4) % 4;
+					this._play_sfx(["menu_move"]);
+				} else if (dir === "down" || dir === "right") {
+					this.pause_idx = (this.pause_idx + 1) % 4;
+					this._play_sfx(["menu_move"]);
+				}
+				break;
+
+			case Page.OPTIONS: {
+				const max_r = this.opt_tab <= 3 ? (ACTION_ORDER.length + 2) : 6;
+				if (dir === "up") {
+					this.opt_row = (this.opt_row - 1 + max_r) % max_r;
+					this._play_sfx(["menu_move"]);
+				} else if (dir === "down") {
+					this.opt_row = (this.opt_row + 1) % max_r;
+					this._play_sfx(["menu_move"]);
+				} else if (dir === "left") {
+					if (this.opt_tab === 4 && this.opt_row === 2) {
+						this.cpu_difficulty = (this.cpu_difficulty - 1 + 3) % 3;
+						this._save_settings();
+						this._play_sfx(["menu_move"]);
+					} else {
+						this._on_tab(-1);
+					}
+				} else if (dir === "right") {
+					if (this.opt_tab === 4 && this.opt_row === 2) {
+						this.cpu_difficulty = (this.cpu_difficulty + 1) % 3;
+						this._save_settings();
+						this._play_sfx(["menu_move"]);
+					} else {
+						this._on_tab(1);
+					}
+				}
+				break;
+			}
+		}
+
+		if (NetworkManager.is_online && NetworkManager.is_host && (this.page === Page.SELECT || this.page === Page.STAGE_SELECT)) {
+			this._send_menu_state();
+		}
+	}
+
+	_on_online_ui_closed() {
+		this.network_ui = null;
+		this.page = Page.MODE;
+		this.mode_idx = 2;
+		this._discord_update_menu();
+	}
+
+	_on_confirm(p_id) {
+		if (NetworkManager.is_online && (this.page === Page.SELECT || this.page === Page.STAGE_SELECT)) {
+			if (!NetworkManager.is_host) p_id = 2;
+			if (NetworkManager.is_host && p_id === 2) return;
+			if (!NetworkManager.is_host) {
+				NetworkManager.send_message({ type: "menu_confirm", p: p_id });
+				return;
+			}
+		}
+
+		switch (this.page) {
+			case Page.MODE:
+				switch (this.mode_idx) {
+					case 0:
+						this.vs_bot = true;
+						this._play_sfx(["menu_select"]);
+						this._enter_select();
+						break;
+					case 1:
+						this.vs_bot = false;
+						this._play_sfx(["menu_select"]);
+						this._enter_select();
+						break;
+					case 2:
+						this._play_sfx(["menu_select"]);
+						NetworkManager.wake_server();
+						this.page = Page.ONLINE_UI;
+						this.vs_bot = false;
+						this.network_ui = new NetworkUI(this, this.uiRoot);
+						this.network_ui.closed.connect(() => this._on_online_ui_closed());
+						break;
+					case 3:
+						this.previous_page = Page.MODE;
+						this.page = Page.OPTIONS;
+						this.opt_tab = 0;
+						this.opt_row = 0;
+						this._play_sfx(["menu_select"]);
+						break;
+					case 4:
+						this._quitBrowser();
+						break;
+				}
+				break;
+
+			case Page.SELECT:
+				if (p_id === 1) {
+					if (this.p1_locked) this.p1_locked = false;
+					else if (this.vs_bot || !(this.p2_locked && this.p2_idx === this.p1_idx)) this.p1_locked = true;
+					this._play_sfx(["menu_select"]);
+				} else if (p_id === 2 && !this.vs_bot) {
+					if (this.p2_locked) this.p2_locked = false;
+					else if (!(this.p1_locked && this.p1_idx === this.p2_idx)) this.p2_locked = true;
+					this._play_sfx(["menu_select"]);
+				}
+
+				if (this.p1_locked && (this.vs_bot || this.p2_locked)) {
+					if (this.vs_bot && this.p2_idx === this.p1_idx) {
+						this.p2_idx = (this.p1_idx + 1) % this.chars.length;
+					}
+					if (!NetworkManager.is_online || NetworkManager.is_host) {
+						this.page = Page.STAGE_SELECT;
+						this._play_sfx(["menu_select"]);
+					}
+				}
+				break;
+
+			case Page.STAGE_SELECT:
+				this._play_sfx(["menu_select"]);
+				if (NetworkManager.is_online && NetworkManager.is_host) {
+					NetworkManager.send_message({ type: "start_fight" });
+				}
+				this._start_fight();
+				break;
+
+			case Page.FIGHT:
+				if (this.round_over && this.over_timer > 60) {
+					if (NetworkManager.is_online) {
+						if (NetworkManager.is_host) {
+							NetworkManager.send_message({ type: "start_fight" });
+							this._start_fight();
+						}
+					} else {
+						this._start_fight();
+					}
+				}
+				break;
+
+			case Page.PAUSE:
+				switch (this.pause_idx) {
+					case 0:
+						this.page = Page.FIGHT;
+						if (this.duel_3d) this.duel_3d.paused = false;
+						this._play_sfx(["menu_select"]);
+						break;
+					case 1:
+						this.previous_page = Page.PAUSE;
+						this.page = Page.OPTIONS;
+						this.opt_tab = 0;
+						this.opt_row = 0;
+						this._play_sfx(["menu_select"]);
+						break;
+					case 2:
+						if (NetworkManager.is_online && NetworkManager.is_host) {
+							NetworkManager.send_message({ type: "start_fight" });
+						}
+						this._start_fight();
+						break;
+					case 3:
+						if (NetworkManager.is_online) NetworkManager.disconnect_game();
+						if (this.duel_3d) {
+							this.duel_3d.destroy();
+							this.duel_3d = null;
+						}
+						this.page = Page.MODE;
+						this._play_sfx(["menu_back"]);
+						this._discord_update_menu();
+						break;
+				}
+				break;
+
+			case Page.OPTIONS:
+				if (this.opt_tab <= 3) {
+					if (this.opt_row < ACTION_ORDER.length) {
+						const act = ACTION_ORDER[this.opt_row];
+						const player = (this.opt_tab === 0 || this.opt_tab === 1) ? 1 : 2;
+						const device = (this.opt_tab === 0 || this.opt_tab === 2) ? "keys" : "pad";
+						this.rebind_target = { player, device, action: act };
+						this._play_sfx(["menu_select"]);
+					} else if (this.opt_row === ACTION_ORDER.length) {
+						if (this.opt_tab === 0) this.p1_keys = { ...DEFAULT_P1_KEYS };
+						else if (this.opt_tab === 1) this.p1_pad = { ...DEFAULT_P1_PAD };
+						else if (this.opt_tab === 2) this.p2_keys = { ...DEFAULT_P2_KEYS };
+						else if (this.opt_tab === 3) this.p2_pad = { ...DEFAULT_P2_PAD };
+						this._save_settings();
+						this._play_sfx(["menu_select"]);
+					} else if (this.opt_row === ACTION_ORDER.length + 1) {
+						this.page = this.previous_page;
+						this._play_sfx(["menu_back"]);
+					}
+				} else {
+					switch (this.opt_row) {
+						case 0:
+							this._toggle_music();
+							this._save_settings();
+							this._play_sfx(["menu_select"]);
+							break;
+						case 1:
+							this._toggle_fullscreen();
+							this._play_sfx(["menu_select"]);
+							break;
+						case 2:
+							this.cpu_difficulty = (this.cpu_difficulty + 1) % 3;
+							this._save_settings();
+							this._play_sfx(["menu_select"]);
+							break;
+						case 3:
+							this.debug_boxes = !this.debug_boxes;
+							this._save_settings();
+							this._play_sfx(["menu_select"]);
+							break;
+						case 4:
+							this.p1_keys = { ...DEFAULT_P1_KEYS };
+							this.p2_keys = { ...DEFAULT_P2_KEYS };
+							this.p1_pad = { ...DEFAULT_P1_PAD };
+							this.p2_pad = { ...DEFAULT_P2_PAD };
+							this.debug_boxes = false;
+							this.cpu_difficulty = 1;
+							this._save_settings();
+							this._play_sfx(["menu_select"]);
+							break;
+						case 5:
+							this.page = this.previous_page;
+							this._play_sfx(["menu_back"]);
+							break;
+					}
+				}
+				break;
+		}
+
+		if (NetworkManager.is_online && NetworkManager.is_host && (this.page === Page.SELECT || this.page === Page.STAGE_SELECT)) {
+			this._send_menu_state();
+		}
+	}
+
+	_on_cancel() {
+		switch (this.page) {
+			case Page.MODE:
+				this._quitBrowser();
+				break;
+			case Page.SELECT:
+				if (NetworkManager.is_online) NetworkManager.disconnect_game();
+				this.page = Page.MODE;
+				this._play_sfx(["menu_back"]);
+				this._discord_update_menu();
+				break;
+			case Page.STAGE_SELECT:
+				if (NetworkManager.is_online && !NetworkManager.is_host) break;
+				if (NetworkManager.is_online && NetworkManager.is_host) {
+					this.p1_locked = false;
+					this.p2_locked = false;
+				}
+				this.page = Page.SELECT;
+				this._play_sfx(["menu_back"]);
+				this._discord_update_selecting();
+				if (NetworkManager.is_online && NetworkManager.is_host) this._send_menu_state();
+				break;
+			case Page.PAUSE:
+				this.page = Page.FIGHT;
+				if (this.duel_3d) this.duel_3d.paused = false;
+				this._play_sfx(["menu_select"]);
+				break;
+			case Page.OPTIONS:
+				this.page = this.previous_page;
+				this._play_sfx(["menu_back"]);
+				break;
+		}
+	}
+
+	_on_menu_button() {
+		switch (this.page) {
+			case Page.FIGHT:
+				this.previous_page = Page.FIGHT;
+				this.page = Page.PAUSE;
+				this.pause_idx = 0;
+				if (this.duel_3d) this.duel_3d.paused = true;
+				this._play_sfx(["menu_select"]);
+				break;
+			case Page.SELECT:
+			case Page.STAGE_SELECT:
+				this.previous_page = this.page;
+				this.page = Page.OPTIONS;
+				this.opt_tab = 0;
+				this.opt_row = 0;
+				this._play_sfx(["menu_select"]);
+				break;
+			case Page.PAUSE:
+				this.page = Page.FIGHT;
+				if (this.duel_3d) this.duel_3d.paused = false;
+				this._play_sfx(["menu_select"]);
+				break;
+		}
+	}
+
+	_on_tab(dir) {
+		if (this.page === Page.OPTIONS) {
+			this.opt_tab = (this.opt_tab + dir + 5) % 5;
+			this.opt_row = 0;
+			this._play_sfx(["menu_move"]);
+		}
+	}
+
+	_quitBrowser() {
+		this._play_sfx(["menu_back"]);
+		try {
+			window.close();
+		} catch {}
+	}
+
+	_grab_held(player_idx) {
+		if (InputManager.is_key_down(GRAB_KEYS[player_idx])) return true;
+		const pads = getConnectedGamepads();
+		if (player_idx - 1 < pads.length) {
+			const dev = pads[player_idx - 1];
+			return isJoyButtonPressed(dev, JOY_BUTTON_RIGHT_SHOULDER) || isJoyButtonPressed(dev, JOY_BUTTON_LEFT_SHOULDER);
+		}
+		return false;
+	}
+
+	_read_player_inputs(player_idx, keys_map, pad_map) {
+		const i = InputManager.read_player_inputs(player_idx, keys_map, pad_map);
+		i.grab = this._grab_held(player_idx);
+		return i;
+	}
+
+	_blank_input() {
+		return InputManager.blank_input();
+	}
+
+	_key_name(k) {
+		return InputManager.key_name(k);
+	}
+
+	_joy_button_name(btn) {
+		return InputManager.joy_button_name(btn);
+	}
+
+	_real_count() {
+		let n = 0;
+		for (const c of this.chars) {
+			if (!isValidIntString(c.name)) n++;
+		}
+		return n;
+	}
+
+	_enter_select() {
+		this.p1_idx = 0;
+		this.p2_idx = Math.floor(Math.random() * this._real_count());
+		this.p1_locked = false;
+		this.p2_locked = false;
+		this.page = Page.SELECT;
+		this._discord_update_selecting();
+		if (this.network_ui) {
+			this.network_ui.destroy();
+			this.network_ui = null;
+		}
+	}
+
+	_toggle_fullscreen() {
+		try {
+			const doc = document;
+			const el = doc.documentElement;
+			if (doc.fullscreenElement || doc.webkitFullscreenElement) {
+				if (doc.exitFullscreen) doc.exitFullscreen().catch(() => {});
+				else if (doc.webkitExitFullscreen) doc.webkitExitFullscreen();
+			} else if (el.requestFullscreen) {
+				el.requestFullscreen().catch(() => {});
+			} else if (el.webkitRequestFullscreen) {
+				el.webkitRequestFullscreen();
+			}
+		} catch {}
+	}
+
+	_move_cursor(idx, dx, dy) {
+		const n = this.chars.length;
+		const rows = Math.ceil(n / SEL_COLS);
+		const col = (idx % SEL_COLS + dx + SEL_COLS) % SEL_COLS;
+		const row = (Math.floor(idx / SEL_COLS) + dy + rows) % rows;
+		const ni = row * SEL_COLS + col;
+		return ni < n ? ni : idx;
+	}
+
+	_cell_rect(i) {
+		const cell_w = 110.0, cell_h = 48.0, gap_x = 8.0, gap_y = 6.0;
+		const gw = SEL_COLS * cell_w + (SEL_COLS - 1) * gap_x;
+		const ox = (W - gw) * 0.5;
+		const oy = 68.0;
+		const col = i % SEL_COLS;
+		const row = Math.floor(i / SEL_COLS);
+		return new Rect2(ox + col * (cell_w + gap_x), oy + row * (cell_h + gap_y), cell_w, cell_h);
+	}
+
+	_start_fight() {
+		if (this.p1) this.p1.release_grab();
+		if (this.p2) this.p2.release_grab();
+		this.p1 = new Fighter();
+		this.p2 = new Fighter();
+		this.p1.color = this.chars[this.p1_idx].color;
+		this.p1.char_name = this.chars[this.p1_idx].name;
+		this.p2.color = this.chars[this.p2_idx].color;
+		this.p2.char_name = this.chars[this.p2_idx].name;
+		this.p1.x = 600.0;
+		this.p1.y = 500.0;
+		this.p1.facing = 1;
+		this.p2.x = 936.0;
+		this.p2.y = 500.0;
+		this.p2.facing = -1;
+		this.p1.platforms = this.stages[this.stage_idx].platforms;
+		this.p2.platforms = this.stages[this.stage_idx].platforms;
+		this.p1.label = "P1";
+		this.p2.label = this.vs_bot ? "CPU" : "P2";
+		if (NetworkManager.is_online) this.p2.label = "ONLINE";
+		this.p1.stocks = Fighter.MAX_STOCKS;
+		this.p2.stocks = Fighter.MAX_STOCKS;
+		this.p1.damage_percent = 0.0;
+		this.p2.damage_percent = 0.0;
+		this.p1.ult_charge = 0.0;
+		this.p2.ult_charge = 0.0;
+		this.p1.invulnerable_timer = 60;
+		this.p2.invulnerable_timer = 60;
+		this.ultimates_live.length = 0;
+		this.undertale = {};
+		this.duel = {};
+		if (this.duel_3d) {
+			this.duel_3d.destroy();
+			this.duel_3d = null;
+		}
+		this.blast_effects.length = 0;
+		this.hitstop = 0;
+		this.intro = 100;
+		this.time_left = ROUND_TIME;
+		this.round_over = false;
+		this.over_timer = 0;
+		this.result_text = "";
+		this.last_state.clear();
+		this._update_camera(true);
+		this._play_sfx(["ready"]);
+		this.page = Page.FIGHT;
+		this._discord_update_fight();
+	}
+
+	_physicsTick(delta) {
+		this._pollGamepads();
+		if (this.page === Page.FIGHT) {
+			if (this.duel_3d) {
+				this.duel_3d.step(delta);
+			} else {
+				this._step_fight();
+				this._update_camera();
+			}
+		}
+		this._update_music();
+	}
+
+	_renderFrame() {
+		this.renderer.render(this.ctx, this._dpr || 1);
+		this.touchControls.draw(this._dpr || 1);
+	}
+
+	_step_fight() {
+		if (this.hitstop > 0) {
+			this.hitstop -= 1;
+			return;
+		}
+		if (this.intro > 0) {
+			this.intro -= 1;
+			if (this.intro === 45) this._play_sfx(["fight"]);
+		}
+
+		if (Object.keys(this.undertale).length > 0) {
+			this._update_undertale();
+			return;
+		}
+
+		if (Object.keys(this.duel).length > 0) return;
+
+		const fighting = this.intro <= 45 && !this.round_over;
+		if (fighting) {
+			if (NetworkManager.is_online) {
+				if (NetworkManager.is_host) {
+					this.p1.inp = this._read_player_inputs(1, this.p1_keys, this.p1_pad);
+				} else {
+					this.p2.inp = this._read_player_inputs(1, this.p1_keys, this.p1_pad);
+					NetworkManager.send_message({ type: "client_input", inp: this.p2.inp });
+				}
+			} else {
+				this.p1.inp = this._read_player_inputs(1, this.p1_keys, this.p1_pad);
+				this.p2.inp = this.vs_bot ? this._bot_input(this.p2, this.p1) : this._read_player_inputs(2, this.p2_keys, this.p2_pad);
+			}
+		} else {
+			this.p1.inp = this._blank_input();
+			this.p2.inp = this._blank_input();
+		}
+
+		if (!NetworkManager.is_online || NetworkManager.is_host) {
+			this.p1.tick(this.p2);
+			this.p2.tick(this.p1);
+			this._separate();
+			this._collect_ultimates(this.p1);
+			this._collect_ultimates(this.p2);
+			this._update_ultimates();
+			this._resolve_hits();
+			this._resolve_grabs();
+			this._check_smash_blast_zones();
+
+			if (NetworkManager.is_online && NetworkManager.is_host) {
+				this._send_game_state();
+			}
+		}
+
+		this._sound_events(this.p1);
+		this._sound_events(this.p2);
+
+		for (let i = this.blast_effects.length - 1; i >= 0; i--) {
+			this.blast_effects[i].t += 1;
+			if (this.blast_effects[i].t > 40) this.blast_effects.splice(i, 1);
+		}
+
+		if (this.round_over) {
+			this.over_timer += 1;
+		} else if (fighting && (!NetworkManager.is_online || NetworkManager.is_host)) {
+			this.time_left -= 1;
+			if (this.time_left <= 0) this._end_round();
+		}
+	}
+
+	_on_net_message(m) {
+		switch (String(m.type || "")) {
+			case "menu_nav":
+				if (NetworkManager.is_host) this._host_menu_nav(m.p | 0, String(m.dir));
+				break;
+			case "menu_confirm":
+				if (NetworkManager.is_host) this._host_menu_confirm(m.p | 0);
+				break;
+			case "menu_state":
+				if (!NetworkManager.is_host) this._apply_menu_state(m);
+				break;
+			case "start_fight":
+				if (!NetworkManager.is_host) this._start_fight();
+				break;
+			case "client_input":
+				if (NetworkManager.is_host && this.p2) this.p2.inp = m.inp;
+				break;
+			case "game_state":
+				if (!NetworkManager.is_host) this._apply_game_state(m);
+				break;
+		}
+	}
+
+	_host_menu_nav(p_id, dir) {
+		if (this.page === Page.SELECT) {
+			const dx = dir === "right" ? 1 : (dir === "left" ? -1 : 0);
+			const dy = dir === "down" ? 1 : (dir === "up" ? -1 : 0);
+			if (p_id === 2 && !this.p2_locked) {
+				const prev = this.p2_idx;
+				this.p2_idx = this._move_cursor(this.p2_idx, dx, dy);
+				if (this.p2_idx !== prev) this._play_sfx(["menu_move"]);
+			}
+			this._send_menu_state();
+		}
+	}
+
+	_host_menu_confirm(p_id) {
+		if (this.page === Page.SELECT && p_id === 2) {
+			if (this.p2_locked) this.p2_locked = false;
+			else if (!(this.p1_locked && this.p1_idx === this.p2_idx)) this.p2_locked = true;
+			this._play_sfx(["menu_select"]);
+			if (this.p1_locked && this.p2_locked) {
+				this.page = Page.STAGE_SELECT;
+				this._play_sfx(["menu_select"]);
+			}
+			this._send_menu_state();
+		}
+	}
+
+	_send_menu_state() {
+		NetworkManager.send_message({
+			type: "menu_state",
+			p1i: this.p1_idx, p2i: this.p2_idx, si: this.stage_idx,
+			p1l: this.p1_locked, p2l: this.p2_locked,
+		});
+	}
+
+	_send_client_pick(targetIdx) {
+		const n = this.chars.length;
+		const rows = Math.ceil(n / SEL_COLS);
+		const curCol = this.p2_idx % SEL_COLS;
+		const curRow = Math.floor(this.p2_idx / SEL_COLS);
+		const targetCol = targetIdx % SEL_COLS;
+		const targetRow = Math.floor(targetIdx / SEL_COLS);
+
+		let dx = (targetCol - curCol + SEL_COLS) % SEL_COLS;
+		if (dx > SEL_COLS / 2) dx -= SEL_COLS;
+		let dy = (targetRow - curRow + rows) % rows;
+		if (dy > rows / 2) dy -= rows;
+
+		for (let i = 0; i < Math.abs(dx); i++) {
+			NetworkManager.send_message({ type: "menu_nav", p: 2, dir: dx > 0 ? "right" : "left" });
+		}
+		for (let i = 0; i < Math.abs(dy); i++) {
+			NetworkManager.send_message({ type: "menu_nav", p: 2, dir: dy > 0 ? "down" : "up" });
+		}
+		NetworkManager.send_message({ type: "menu_confirm", p: 2 });
+	}
+
+	_apply_menu_state(m) {
+		this.p1_idx = m.p1i | 0;
+		this.p2_idx = m.p2i | 0;
+		this.stage_idx = m.si | 0;
+		this.p1_locked = Boolean(m.p1l);
+		this.p2_locked = Boolean(m.p2l);
+		if (this.p1_locked && this.p2_locked && this.page === Page.SELECT) {
+			this.page = Page.STAGE_SELECT;
+			this._play_sfx(["menu_select"]);
+		} else if (!(this.p1_locked && this.p2_locked) && this.page === Page.STAGE_SELECT) {
+			this.page = Page.SELECT;
+			this._play_sfx(["menu_back"]);
+		}
+	}
+
+	_get_fighter_dict(f) {
+		return {
+			x: f.x, y: f.y, vx: f.vx, vy: f.vy, s: f.state, f: f.frame,
+			d: f.damage_percent, st: f.stocks, fa: f.facing, u: f.ult_charge, stn: f.stance,
+		};
+	}
+
+	_send_game_state() {
+		NetworkManager.send_message({
+			type: "game_state",
+			d1: this._get_fighter_dict(this.p1),
+			d2: this._get_fighter_dict(this.p2),
+			t: this.time_left, i: this.intro, h: this.hitstop,
+			r: this.round_over, o: this.over_timer, rt: this.result_text,
+		});
+	}
+
+	_apply_game_state(m) {
+		if (!this.p1 || !this.p2) return;
+		this._apply_fighter_dict(this.p1, m.d1);
+		this._apply_fighter_dict(this.p2, m.d2);
+		this.time_left = m.t | 0;
+		this.intro = m.i | 0;
+		this.hitstop = m.h | 0;
+		this.round_over = Boolean(m.r);
+		this.over_timer = m.o | 0;
+		this.result_text = String(m.rt || "");
+	}
+
+	_apply_fighter_dict(f, d) {
+		f.x = Number(d.x); f.y = Number(d.y);
+		f.vx = Number(d.vx); f.vy = Number(d.vy);
+		f.state = d.s | 0; f.frame = d.f | 0;
+		f.damage_percent = Number(d.d); f.stocks = d.st | 0;
+		f.facing = d.fa | 0; f.ult_charge = Number(d.u);
+		f.stance = String(d.stn);
+	}
+
+	_check_smash_blast_zones() {
+		for (const f of [this.p1, this.p2]) {
+			if (f.state === Fighter.St.KO || f.stocks <= 0) continue;
+			if (f.check_blast_zones()) this._trigger_ko_blast(f);
+		}
+	}
+
+	_trigger_ko_blast(f) {
+		f.state = Fighter.St.KO;
+		f.stocks -= 1;
+		this._play_sfx(this._fx_names(f, "ko"));
+		this.hitstop = 15;
+		this.blast_effects.push({
+			pos: new Vector2(clamp(f.x, 0.0, W), clamp(f.y, 0.0, H)),
+			col: f.color,
+			t: 0,
+		});
+		if (f.stocks <= 0) this._end_round();
+		else f.reset_fighter(768.0, 320.0);
+	}
+
+	_end_round() {
+		this.round_over = true;
+		this.over_timer = 0;
+		if (this.p1.stocks === this.p2.stocks) {
+			if (this.p1.damage_percent < this.p2.damage_percent) {
+				this.result_text = "P1 GANA (POR MENOR DAÑO)";
+				this._play_sfx(this._fx_names(this.p1, "win"));
+			} else if (this.p2.damage_percent < this.p1.damage_percent) {
+				this.result_text = (this.vs_bot ? "CPU" : "P2") + " GANA (POR MENOR DAÑO)";
+				this._play_sfx(this._fx_names(this.p2, "win"));
+			} else {
+				this.result_text = "¡EMPATE SÚBITO!";
+			}
+		} else if (this.p1.stocks > this.p2.stocks) {
+			this.result_text = "¡P1 GANA EL COMBATE!";
+			this._play_sfx(this._fx_names(this.p1, "win"));
+		} else {
+			this.result_text = (this.vs_bot ? "¡CPU" : "¡P2") + " GANA EL COMBATE!";
+			this._play_sfx(this._fx_names(this.p2, "win"));
+		}
+	}
+
+	_separate() {
+		const gs = [Fighter.St.HOLD, Fighter.St.GRABBED, Fighter.St.THROW];
+		if (gs.includes(this.p1.state) || gs.includes(this.p2.state)) return;
+		if (this.p1.is_down() || this.p2.is_down() || this.p1.is_invulnerable() || this.p2.is_invulnerable()) return;
+		if (this.p1.state === Fighter.St.ULTIMATE || this.p2.state === Fighter.St.ULTIMATE) return;
+		if (Math.abs(this.p1.y - this.p2.y) > 80.0) return;
+		const dx = this.p2.x - this.p1.x;
+		const overlap = Fighter.BODY_W - Math.abs(dx);
+		if (overlap > 0.0) {
+			const s = dx >= 0.0 ? 1.0 : -1.0;
+			this.p1.x -= s * overlap * 0.5;
+			this.p2.x += s * overlap * 0.5;
+		}
+	}
+
+	_resolve_hits() {
+		for (const [a, d] of [[this.p1, this.p2], [this.p2, this.p1]]) {
+			if (a.is_active() && !a.hit_done && d.can_be_hit()) {
+				if (a.atk_rect().intersects(d.hurtbox())) {
+					this._apply_hit(a, d, a.data());
+				}
+			}
+		}
+	}
+
+	_apply_hit(a, d, atk) {
+		a.hit_done = true;
+		this.hitstop = 4;
+
+		let raw_dmg = Number(atk.dmg ?? 6);
+		if (a.buff_timer > 0) raw_dmg *= 1.8;
+		if (a.debuff_timer > 0) raw_dmg *= 0.6;
+		if (d.buff_timer > 0) raw_dmg *= 0.5;
+		if (d.debuff_timer > 0) raw_dmg *= 1.35;
+
+		const dUp = d.char_name.toUpperCase();
+		if (dUp === "PRIETO" || dUp === "YELLOW") raw_dmg *= 0.5;
+		else if (dUp === "FRAGA") raw_dmg *= 0.85;
+
+		if (a.kick_charge_damage_mult > 1.0) raw_dmg *= a.kick_charge_damage_mult;
+
+		d.damage_percent += raw_dmg;
+		a.add_ult_charge(raw_dmg);
+
+		if (d.has_armor() && raw_dmg < 20.0) {
+			this._play_sfx(this._fx_names(d, "hurt"));
+			return;
+		}
+
+		const pct = d.damage_percent;
+		const base_push = Number(atk.push ?? 6.0) * (1.0 + (a.kick_charge_damage_mult - 1.0) * 0.5);
+		const launch_mult = (0.65 + pct * 0.013 + pct * pct * 3.5e-5) / Math.max(d.weight, 0.4);
+
+		this._play_sfx([
+			...this._fx_names(d, "hurt"),
+			...this._fx_names(d, "hit"),
+			...this._fx_names(d, "hit_" + a.attack_kind(), a.stance),
+			...this._fx_names(a, "hit_" + a.attack_kind(), a.stance),
+		]);
+		d.frame = 0;
+		d.on_ground = false;
+		d.state = Fighter.St.HIT;
+		d.stun = clamp(10.0 + pct * 0.12, 10.0, 32.0) | 0;
+
+		const stance = a.stance;
+		if (stance === "up" || stance === "air_up") {
+			d.vx = a.facing * base_push * 0.4 * launch_mult;
+			d.vy = -11.5 * launch_mult;
+		} else if ((stance === "down" || stance === "crouch" || stance === "air_down") && !d.on_ground) {
+			d.vx = a.facing * base_push * 0.6 * launch_mult;
+			d.vy = 8.5 * launch_mult;
+		} else if (atk.knockdown) {
+			d.state = Fighter.St.KNOCKDOWN;
+			d.vx = a.facing * base_push * launch_mult;
+			d.vy = -3.5 * launch_mult;
+			this._play_sfx(this._fx_names(d, "knockdown"));
+		} else {
+			d.vx = a.facing * base_push * launch_mult;
+			d.vy = -4.2 * launch_mult;
+		}
+	}
+
+	_scale_damage(a, d, raw) {
+		if (a.buff_timer > 0) raw *= 1.8;
+		if (a.debuff_timer > 0) raw *= 0.6;
+		if (d.buff_timer > 0) raw *= 0.5;
+		if (d.debuff_timer > 0) raw *= 1.35;
+		const dUp = d.char_name.toUpperCase();
+		if (dUp === "PRIETO" || dUp === "YELLOW") raw *= 0.5;
+		else if (dUp === "FRAGA") raw *= 0.85;
+		return raw;
+	}
+
+	_resolve_grabs() {
+		for (const [a, d] of [[this.p1, this.p2], [this.p2, this.p1]]) {
+			if (!a.grab_active() || a.hit_done) continue;
+			if (d.grab_active()) continue;
+			if ((d.on_ground || a.grab_cfg.air_grab) && d.can_be_hit() && a.grab_rect().intersects(d.hurtbox())) {
+				this._connect_grab(a, d);
+			}
+		}
+
+		for (const [a, d] of [[this.p1, this.p2], [this.p2, this.p1]]) {
+			if (a.pummel_request) {
+				a.pummel_request = false;
+				if (a.state === Fighter.St.HOLD && a.grab_target === d) {
+					const dmg = this._scale_damage(a, d, Number(a.grab_cfg.pummel_dmg ?? 2.0));
+					d.damage_percent += dmg;
+					a.add_ult_charge(dmg);
+					this.hitstop = 3;
+					this._play_sfx([...this._fx_names(d, "hurt"), ...this._fx_names(d, "hit")]);
+				}
+			}
+			if (a.throw_pending) {
+				a.throw_pending = false;
+				if (a.grab_target === d && d.state === Fighter.St.GRABBED) {
+					this._apply_throw(a, d, a.throw_kind);
+				} else {
+					a.release_grab();
+					a.state = Fighter.St.IDLE;
+				}
+				a.throw_kind = "";
+			}
+		}
+
+		for (const f of [this.p1, this.p2]) {
+			if (f.state !== Fighter.St.GRABBED) continue;
+			const h = f.grabbed_by;
+			if (h == null || h.state !== Fighter.St.HOLD || h.grab_target !== f) {
+				if (h != null && h.grab_target === f) h.release_grab();
+				if (f.state === Fighter.St.GRABBED) {
+					f.state = Fighter.St.IDLE;
+					f.frame = 0;
+					f.grabbed_by = null;
+				}
+			} else {
+				f.x = h.x + h.facing * Fighter.GRAB_DIST;
+				f.y = h.y;
+				f.vx = 0.0;
+				f.vy = 0.0;
+				f.on_ground = true;
+				f.facing = -h.facing;
+			}
+		}
+	}
+
+	_connect_grab(a, d) {
+		a.hit_done = true;
+		a.state = Fighter.St.HOLD;
+		a.frame = 0;
+		a.pummel_cd = 0;
+		a.grab_target = d;
+		a.hold_timer = Math.floor(Number(a.grab_cfg.hold) + Math.min(d.damage_percent * 0.4, 60.0));
+		d.state = Fighter.St.GRABBED;
+		d.frame = 0;
+		d.stun = 0;
+		d.vx = 0.0;
+		d.vy = 0.0;
+		d.dashing = false;
+		d.charging = false;
+		d.kick_charge_time = 0.0;
+		d.kick_charge_damage_mult = 1.0;
+		d.grabbed_by = a;
+		this.hitstop = 5;
+		this._play_sfx(this._fx_names(d, "hit"));
+	}
+
+	_apply_throw(a, d, kind) {
+		const t = { ...(THROWS[kind] || THROWS.fwd) };
+		const ov = a.grab_cfg.throws || {};
+		if (ov[kind]) Object.assign(t, ov[kind]);
+		const mult = Number(a.grab_cfg.throw_mult ?? 1.0);
+		const dmg = this._scale_damage(a, d, Number(t.dmg) * mult);
+		d.damage_percent += dmg;
+		a.add_ult_charge(dmg);
+		a.release_grab(false);
+		this.hitstop = 8;
+
+		const pct = d.damage_percent;
+		const launch_mult = (0.65 + pct * 0.013 + pct * pct * 3.5e-5) / Math.max(d.weight, 0.4);
+		const dir = a.facing;
+		d.on_ground = false;
+		d.frame = 0;
+		d.stun = clamp(10.0 + pct * 0.12, 10.0, 32.0) | 0;
+		d.state = Fighter.St.HIT;
+		d.vx = dir * Number(t.push) * mult * launch_mult;
+		d.vy = Number(t.vy) * launch_mult;
+		if (t.knockdown) {
+			d.state = Fighter.St.KNOCKDOWN;
+			this._play_sfx(this._fx_names(d, "knockdown"));
+		}
+		this._play_sfx([...this._fx_names(d, "hurt"), ...this._fx_names(d, "hit")]);
+	}
+
+	_bot_input(me, opp) {
+		return BotAI.decide_input(me, opp, this.cpu_difficulty);
+	}
+
+	_update_camera(snap = false) {
+		const p1_pos = new Vector2(clamp(this.p1.x, 200.0, 1336.0), clamp(this.p1.y - 60.0, 100.0, 700.0));
+		const p2_pos = new Vector2(clamp(this.p2.x, 200.0, 1336.0), clamp(this.p2.y - 60.0, 100.0, 700.0));
+		const mid = p1_pos.add(p2_pos).mul(0.5);
+		const need_w = Math.abs(p1_pos.x - p2_pos.x) + 550.0;
+		const need_h = Math.abs(p1_pos.y - p2_pos.y) + 380.0;
+		const z = clamp(Math.min(W / need_w, H / need_h), 0.7, 0.95);
+		const k = snap ? 1.0 : 0.1;
+		this.cam_zoom = lerp(this.cam_zoom, z, k);
+		this.cam_center = this.cam_center.lerp(mid, k);
+		const hw = W / (2.0 * this.cam_zoom);
+		const hh = H / (2.0 * this.cam_zoom);
+		this.cam_center.x = clamp(this.cam_center.x, hw - 100.0, Fighter.WORLD_W - hw + 100.0);
+		this.cam_center.y = clamp(this.cam_center.y, hh - 100.0, Fighter.WORLD_H - hh + 100.0);
+	}
+
+	_collect_ultimates(owner) {
+		if (owner.special_request) {
+			owner.special_request = false;
+			if (owner.char_name.toUpperCase() === "FRAGA") {
+				const dir = owner.facing;
+				this.ultimates_live.push({
+					owner,
+					cfg: {
+						kind: "fraga_hadouken", cast: 0, speed: 11.5,
+						damage: 12.0, push: 7.5, stun: 18, lifetime: 150, radius: 18.0,
+					},
+					dir, t: 0, kind: "fraga_hadouken",
+					x: owner.x + dir * 42.0, y: owner.y - 68.0, home: owner.x,
+				});
+				this._play_sfx(["hadouken"]);
+			}
+		}
+		if (!owner.ult_request) return;
+		owner.ult_request = false;
+		const cfg = Fighter.ultimate_for(owner.char_name);
+		if (!cfg || Object.keys(cfg).length === 0) return;
+
+		const dir = (cfg.dir | 0) !== 0 ? (cfg.dir | 0) : owner.facing;
+		const length = cfg.length;
+		const kind = cfg.kind || "stampede";
+
+		if (kind === "desert_dryer") {
+			for (let s_i = 0; s_i < this.stages.length; s_i++) {
+				if (this.stages[s_i].id === "desierto") {
+					this.stage_idx = s_i;
+					break;
+				}
+			}
+			this.p1.platforms = this.stages[this.stage_idx].platforms;
+			this.p2.platforms = this.stages[this.stage_idx].platforms;
+			owner.buff_timer = cfg.buff_duration ?? 600;
+			for (const f of [this.p1, this.p2]) {
+				if (f !== owner) f.debuff_timer = cfg.debuff_duration ?? 600;
+			}
+			this.ultimates_live.push({ owner, cfg, dir, t: 0, kind, home: owner.x });
+		} else if (kind === "trans_beam") {
+			const reach = Number(cfg.reach ?? 150.0);
+			const wave_h = Number(cfg.wave_h ?? 130.0);
+			const flags = [];
+			const numFlags = cfg.flags ?? 4;
+			for (let j = 0; j < numFlags; j++) {
+				flags.push({
+					dist: 35.0 + j * 40.0, yj: randfRange(80.0, 150.0),
+					sc: randfRange(0.8, 1.05), ph: Math.random() * TAU,
+				});
+			}
+			const balloons = [];
+			const words = ["¡LUCAS!", "¡VILLALOBOS!"];
+			const numBalloons = cfg.balloons ?? 4;
+			for (let b_i = 0; b_i < numBalloons; b_i++) {
+				balloons.push({
+					dist: 40.0 + b_i * 35.0, yj: 130.0 + (b_i % 2) * 35.0,
+					word: words[b_i % words.length], sc: randfRange(0.95, 1.15),
+					rot: randfRange(-0.14, 0.14), ph: Math.random() * TAU,
+				});
+			}
+			this.ultimates_live.push({
+				owner, cfg, dir, t: 0, kind,
+				origin_x: owner.x, origin_y: owner.y, reach, wave_h,
+				flags, balloons, has_hit: false, home: owner.x,
+			});
+		} else if (kind === "undertale") {
+			const victim = owner === this.p1 ? this.p2 : this.p1;
+			victim.vx = 0.0;
+			victim.vy = 0.0;
+			victim.stun = 0;
+			victim.charging = false;
+			victim.kick_charge_time = 0.0;
+			victim.kick_charge_damage_mult = 1.0;
+			if ([Fighter.St.HIT, Fighter.St.GRABBED, Fighter.St.THROW, Fighter.St.GRAB, Fighter.St.HOLD].includes(victim.state)) {
+				victim.state = victim.on_ground ? Fighter.St.IDLE : Fighter.St.JUMP;
+			}
+			const box = new Rect2((W - 560.0) * 0.5, 175.0, 560.0, 290.0);
+			this.undertale = {
+				owner, victim, cfg, t: 0,
+				box, soul: box.getCenter(), projs: [],
+				flash: 0, spawn_cd: 0,
+			};
+		} else if (kind === "duel_1v1") {
+			const victim = owner === this.p1 ? this.p2 : this.p1;
+			this._start_puju_duel_3d(owner, victim, cfg);
+		} else {
+			const n = cfg.cows | 0;
+			const cows = [];
+			for (let i = 0; i < n; i++) {
+				let off = 60.0;
+				if (i > 0) off = 60.0 + (i / n) * (length - 60.0) + randfRange(-12.0, 12.0);
+				cows.push({
+					off, yj: i === 0 ? 0.0 : randfRange(0.0, 22.0),
+					ph: Math.random() * TAU, sc: randfRange(0.9, 1.0),
+				});
+			}
+			cows.sort((a, b) => a.yj - b.yj);
+			this.ultimates_live.push({
+				owner, cfg, dir, t: 0, kind, cows,
+				home: owner.x, home_y: owner.y, front: dir === 1 ? -20.0 : Fighter.WORLD_W + 20.0,
+			});
+		}
+	}
+
+	_update_ultimates() {
+		for (let i = this.ultimates_live.length - 1; i >= 0; i--) {
+			const u = this.ultimates_live[i];
+			const cfg = u.cfg;
+			const owner = u.owner;
+			const dir = u.dir;
+			const kind = u.kind || "stampede";
+			u.t += 1;
+			if (u.t < (cfg.cast | 0)) continue;
+			if (u.t === (cfg.cast | 0)) this._play_sfx(this._fx_names(owner, "ultimate_go"));
+
+			if (kind === "fraga_hadouken") {
+				const hs = Number(cfg.speed ?? 11.5);
+				u.x = Number(u.x) + dir * hs;
+				const radius = Number(cfg.radius ?? 18.0);
+				const hitbox = new Rect2(u.x - radius, u.y - radius, radius * 2.0, radius * 2.0);
+
+				if (!u.hit) {
+					for (const f of [this.p1, this.p2]) {
+						if (f === owner || !f.can_be_hit()) continue;
+						if (hitbox.intersects(f.hurtbox())) {
+							u.hit = true;
+							this._apply_fraga_hadouken_hit(owner, f, cfg);
+							break;
+						}
+					}
+				}
+				if (u.t >= (cfg.lifetime ?? 150) || u.x < Fighter.STAGE_L - 80.0 || u.x > Fighter.STAGE_R + 80.0) {
+					this.ultimates_live.splice(i, 1);
+				}
+				continue;
+			}
+
+			if (kind === "desert_dryer") {
+				owner.x = u.home;
+				owner.vx = 0.0;
+				if (owner.state === Fighter.St.ULTIMATE) {
+					owner.state = Fighter.St.IDLE;
+					owner.frame = 0;
+				}
+				this.ultimates_live.splice(i, 1);
+				continue;
+			}
+
+			if (kind === "duel_1v1") {
+				if (owner.state === Fighter.St.ULTIMATE) {
+					owner.state = Fighter.St.IDLE;
+					owner.frame = 0;
+				}
+				this.ultimates_live.splice(i, 1);
+				continue;
+			}
+
+			if (kind === "trans_beam") {
+				const reach = Number(cfg.reach ?? 150.0);
+				const wave_h = Number(cfg.wave_h ?? 130.0);
+				const duration = cfg.duration ?? 42;
+				const ox = Number(u.origin_x);
+				const oy = Number(u.origin_y ?? owner.y);
+				owner.x = ox;
+				owner.y = oy;
+				owner.vx = 0.0;
+				owner.vy = 0.0;
+
+				if (!u.has_hit) {
+					const rx = Math.min(ox, ox + dir * reach);
+					const hit_rect = new Rect2(rx, oy - wave_h, reach, wave_h);
+					for (const f of [this.p1, this.p2]) {
+						if (f === owner || !f.can_be_hit()) continue;
+						if (hit_rect.intersects(f.hurtbox())) {
+							u.has_hit = true;
+							f.damage_percent += 90.0;
+							f.vx = dir * 28.0;
+							f.vy = -18.0;
+							f.state = Fighter.St.HIT;
+							f.stun = 35;
+							this.hitstop = 20;
+							this._play_sfx(this._fx_names(f, "knockdown"));
+						}
+					}
+				}
+				if (u.t >= (cfg.cast | 0) + duration) {
+					if (owner.state === Fighter.St.ULTIMATE) {
+						owner.state = Fighter.St.IDLE;
+						owner.frame = 0;
+					}
+					this.ultimates_live.splice(i, 1);
+				}
+				continue;
+			}
+
+			u.front += dir * Number(cfg.speed);
+			const front = u.front;
+			const length = cfg.length;
+			owner.x = clamp(front - dir * 60.0, 200.0, 1336.0);
+			owner.y = Number(u.home_y ?? owner.y);
+			owner.vx = 0.0;
+			owner.vy = 0.0;
+
+			const hit_h = Number(cfg.wave_h ?? cfg.cow_h ?? 80.0);
+			const rx = Math.min(front, front - dir * length);
+			const hit_rect = new Rect2(rx, 600.0 - hit_h, length, hit_h);
+			if (!u.hit_cooldown) u.hit_cooldown = new Map();
+			for (const f of [this.p1, this.p2]) {
+				if (f === owner || !f.can_be_hit()) continue;
+				const cd = u.hit_cooldown.get(f) ?? 0;
+				if (cd > 0) {
+					u.hit_cooldown.set(f, cd - 1);
+					continue;
+				}
+				if (hit_rect.intersects(f.hurtbox())) {
+					u.hit_cooldown.set(f, 45);
+					f.damage_percent += 85.0;
+					f.vx = dir * 24.0;
+					f.vy = -15.0;
+					f.state = Fighter.St.HIT;
+					f.stun = 30;
+					this.hitstop = 12;
+					this._play_sfx(this._fx_names(f, "knockdown"));
+				}
+			}
+
+			const done = dir === 1 ? (front - length > Fighter.WORLD_W + 60.0) : (front + length < -60.0);
+			if (done) {
+				if (owner.state === Fighter.St.ULTIMATE) {
+					owner.state = Fighter.St.IDLE;
+					owner.frame = 0;
+				}
+				owner.x = u.home;
+				owner.y = Number(u.home_y ?? owner.y);
+				owner.vx = 0.0;
+				owner.vy = 0.0;
+				this.ultimates_live.splice(i, 1);
+			}
+		}
+	}
+
+	_apply_fraga_hadouken_hit(a, d, cfg) {
+		let raw_dmg = Number(cfg.damage ?? 12.0);
+		if (a.buff_timer > 0) raw_dmg *= 1.8;
+		if (a.debuff_timer > 0) raw_dmg *= 0.6;
+		if (d.buff_timer > 0) raw_dmg *= 0.5;
+		if (d.debuff_timer > 0) raw_dmg *= 1.35;
+		const dUp = d.char_name.toUpperCase();
+		if (dUp === "PRIETO" || dUp === "YELLOW") raw_dmg *= 0.5;
+		else if (dUp === "FRAGA") raw_dmg *= 0.85;
+
+		d.damage_percent += raw_dmg;
+		a.add_ult_charge(raw_dmg);
+
+		if (d.has_armor() && raw_dmg < 20.0) {
+			this._play_sfx(this._fx_names(d, "hurt"));
+			return;
+		}
+
+		const pct = d.damage_percent;
+		const push = Number(cfg.push ?? 7.5);
+		const launch_mult = (0.65 + pct * 0.013 + pct * pct * 3.5e-5) / Math.max(d.weight, 0.4);
+		d.frame = 0;
+		d.on_ground = false;
+		d.state = Fighter.St.HIT;
+		d.stun = clamp(Number(cfg.stun ?? 18) + pct * 0.08, 12.0, 30.0) | 0;
+		d.vx = a.facing * push * launch_mult;
+		d.vy = -4.8 * launch_mult;
+		this.hitstop = 5;
+		this._play_sfx([...this._fx_names(d, "hurt"), ...this._fx_names(d, "hit"), ...this._fx_names(d, "hit_kick", "stand")]);
+	}
+
+	_clamp_soul(p, box) {
+		return new Vector2(
+			clamp(p.x, box.position.x + 9.0, box.end.x - 9.0),
+			clamp(p.y, box.position.y + 9.0, box.end.y - 9.0)
+		);
+	}
+
+	_spawn_undertale_proj(u) {
+		const cfg = u.cfg;
+		const box = u.box;
+		const soul = u.soul;
+		const scale = Number(cfg.proj_scale ?? 0.2);
+		const tsz = new Vector2(500.0 * scale, 1000.0 * scale);
+		const spd = Number(cfg.proj_speed ?? 6.0);
+		const aim = Math.random() < 0.6;
+		const p = { tsz, warn: cfg.warn ?? 24, hit: false };
+		const side = Math.floor(Math.random() * 4);
+		if (side <= 1) {
+			const size = tsz;
+			let px = aim ? soul.x + randfRange(-70.0, 70.0) : randfRange(box.position.x, box.end.x);
+			px = clamp(px, box.position.x + size.x * 0.5, box.end.x - size.x * 0.5);
+			p.size = size;
+			p.rot = 0.0;
+			p.pos = new Vector2(px, box.position.y - size.y * 0.5);
+			p.vel = new Vector2(0.0, spd);
+		} else {
+			const size = new Vector2(tsz.y, tsz.x);
+			let py = aim ? soul.y + randfRange(-50.0, 50.0) : randfRange(box.position.y, box.end.y);
+			py = clamp(py, box.position.y + size.y * 0.5, box.end.y - size.y * 0.5);
+			p.size = size;
+			if (side === 2) {
+				p.rot = -PI * 0.5;
+				p.pos = new Vector2(box.position.x - size.x * 0.5, py);
+				p.vel = new Vector2(spd, 0.0);
+			} else {
+				p.rot = PI * 0.5;
+				p.pos = new Vector2(box.end.x + size.x * 0.5, py);
+				p.vel = new Vector2(-spd, 0.0);
+			}
+		}
+		u.projs.push(p);
+	}
+
+	_proj_hit_rect(p) {
+		const sx = p.size.x * 0.88;
+		const sy = p.size.y * 0.88;
+		return new Rect2(p.pos.x - sx * 0.5, p.pos.y - sy * 0.5, sx, sy);
+	}
+
+	_undertale_bot_input(u) {
+		const box = u.box;
+		const soul = u.soul;
+		const dirs = [
+			new Vector2(0, 0), new Vector2(-1, 0), new Vector2(1, 0), new Vector2(0, -1), new Vector2(0, 1),
+			new Vector2(-1, -1).normalized(), new Vector2(1, -1).normalized(),
+			new Vector2(-1, 1).normalized(), new Vector2(1, 1).normalized(),
+		];
+
+		if (this.cpu_difficulty === 0 && Math.random() < 0.35) return this._blank_input();
+
+		const steps_lookahead = this.cpu_difficulty === 0 ? 14 : (this.cpu_difficulty === 1 ? 24 : 36);
+		let best = new Vector2(0, 0);
+		let best_cost = Infinity;
+
+		for (const d of dirs) {
+			let cost = 0.0;
+			for (let k = 1; k < steps_lookahead; k += 2) {
+				const sp = this._clamp_soul(soul.add(d.mul(UT_SOUL_SPEED * k)), box);
+				const sr = new Rect2(sp.x - 12, sp.y - 12, 24, 24);
+				for (const p of u.projs) {
+					if (p.hit) continue;
+					const m = k - p.warn;
+					const pp = p.pos.add(p.vel.mul(Math.max(m, 0)));
+					if (sr.intersects(new Rect2(pp.x - p.size.x * 0.5, pp.y - p.size.y * 0.5, p.size.x, p.size.y))) {
+						cost += 50.0;
+					}
+					if (this.cpu_difficulty === 2 && p.warn > 0) {
+						const lane = Math.abs(p.vel.x) < 0.01
+							? new Rect2(p.pos.x - p.size.x * 0.5, box.position.y, p.size.x, box.size.y)
+							: new Rect2(box.position.x, p.pos.y - p.size.y * 0.5, box.size.x, p.size.y);
+						if (sr.intersects(lane)) cost += 15.0;
+					}
+				}
+			}
+			const end_sp = this._clamp_soul(soul.add(d.mul(UT_SOUL_SPEED * 20.0)), box);
+			cost += end_sp.distanceTo(box.getCenter()) * 0.003 + (d.x !== 0 || d.y !== 0 ? 0.04 : 0.0);
+			if (cost < best_cost) {
+				best_cost = cost;
+				best = d;
+			}
+		}
+
+		const i = this._blank_input();
+		i.left = best.x < -0.1;
+		i.right = best.x > 0.1;
+		i.up = best.y < -0.1;
+		i.down = best.y > 0.1;
+		return i;
+	}
+
+	_update_undertale() {
+		const u = this.undertale;
+		const cfg = u.cfg;
+		const owner = u.owner;
+		const victim = u.victim;
+		const box = u.box;
+		u.t += 1;
+		const t = u.t;
+		const cast = cfg.cast | 0;
+		const duration = cfg.duration | 0;
+
+		if (t === cast) this._play_sfx(this._fx_names(owner, "ultimate_go"));
+		if (u.flash > 0) u.flash -= 1;
+
+		const pt = t - cast;
+		if (pt > 20) {
+			let inp;
+			if (this.vs_bot && victim === this.p2) inp = this._undertale_bot_input(u);
+			else if (victim === this.p1) inp = this._read_player_inputs(1, this.p1_keys, this.p1_pad);
+			else inp = this._read_player_inputs(2, this.p2_keys, this.p2_pad);
+
+			let dir = new Vector2((inp.right ? 1 : 0) - (inp.left ? 1 : 0), (inp.down ? 1 : 0) - (inp.up ? 1 : 0));
+			if (dir.x !== 0 || dir.y !== 0) dir = dir.normalized();
+			u.soul = this._clamp_soul(u.soul.add(dir.mul(UT_SOUL_SPEED)), box);
+
+			if (pt < duration - 100) {
+				u.spawn_cd -= 1;
+				if (u.spawn_cd <= 0) {
+					u.spawn_cd = cfg.spawn_every ?? 26;
+					this._spawn_undertale_proj(u);
+				}
+			}
+
+			const soul = u.soul;
+			const srect = new Rect2(soul.x - 6, soul.y - 6, 12, 12);
+			const projs = u.projs;
+			for (let i = projs.length - 1; i >= 0; i--) {
+				const p = projs[i];
+				if (p.warn > 0) {
+					p.warn -= 1;
+					continue;
+				}
+				p.pos = p.pos.add(p.vel);
+				if (!p.hit && srect.intersects(this._proj_hit_rect(p))) {
+					p.hit = true;
+					victim.damage_percent += Number(cfg.hit_damage ?? 10.0);
+					u.flash = 20;
+					this._play_sfx([...this._fx_names(victim, "hurt"), ...this._fx_names(victim, "hit")]);
+				}
+				const pos = p.pos, sz = p.size, v = p.vel;
+				if ((v.y > 0.0 && pos.y - sz.y * 0.5 > box.end.y) ||
+					(v.x > 0.0 && pos.x - sz.x * 0.5 > box.end.x) ||
+					(v.x < 0.0 && pos.x + sz.x * 0.5 < box.position.x)) {
+					projs.splice(i, 1);
+				}
+			}
+		}
+
+		if (pt >= duration) this._end_undertale();
+	}
+
+	_end_undertale() {
+		const owner = this.undertale.owner;
+		const victim = this.undertale.victim;
+		if (owner.state === Fighter.St.ULTIMATE) {
+			owner.state = Fighter.St.IDLE;
+			owner.frame = 0;
+		}
+		victim.invulnerable_timer = Math.max(victim.invulnerable_timer, 45);
+		victim.state = victim.on_ground ? Fighter.St.IDLE : Fighter.St.JUMP;
+		victim.frame = 0;
+		this.undertale = {};
+	}
+
+	_start_puju_duel_3d(owner, victim, cfg) {
+		if (this.duel_3d != null) return;
+
+		for (const f of [owner, victim]) {
+			f.vx = 0.0;
+			f.vy = 0.0;
+			f.stun = 0;
+			f.charging = false;
+			f.kick_charge_time = 0.0;
+			f.kick_charge_damage_mult = 1.0;
+			if ([Fighter.St.HIT, Fighter.St.GRABBED, Fighter.St.THROW, Fighter.St.GRAB, Fighter.St.HOLD].includes(f.state)) {
+				f.state = f.on_ground ? Fighter.St.IDLE : Fighter.St.JUMP;
+			}
+		}
+
+		this.duel = { owner, victim, cfg, t: 0, duel_3d: true };
+		this.duel_3d = new Duel3D(this.glCanvas, this.stageEl);
+
+		const owner_name = owner.char_name;
+		const victim_name = victim.char_name;
+		const labels = [`P1 - ${owner_name}`, `${this.vs_bot ? "CPU" : "P2"} - ${victim_name}`];
+		const colors = [owner.color, victim.color];
+		const textures = [this._get_duel_sprite(owner_name), this._get_duel_sprite(victim_name)];
+		const bots = [false, this.vs_bot];
+
+		this.duel_3d.finished.connect((w) => this._on_puju_duel_finished(w));
+		this.duel_3d.shot_fired.connect(() => this._play_sfx(["punch"]));
+		this.duel_3d.player_hit.connect(() => this._play_sfx(["hit_heavy", "hit_punch"]));
+
+		const duration_sec = Number(cfg.duration ?? 600) / 60.0;
+		const connected_pads = getConnectedGamepads();
+		const p1_has_pad = connected_pads.length >= 1;
+		const mouse_idx = (isTouchDevice() || !p1_has_pad) ? 0 : -1;
+
+		this.duel_3d.setup(
+			labels, colors, textures, bots, this.cpu_difficulty,
+			duration_sec, mouse_idx, (slot) => this._duel3d_input_provider(slot), new Vector2(W, H)
+		);
+	}
+
+	_get_duel_sprite(char_name) {
+		const cn = char_name.toLowerCase();
+		for (const path of [`res://sprites/${cn}/${cn}_idle.png`]) {
+			const tex = this._get_sprite(path);
+			if (tex) return tex;
+		}
+		return null;
+	}
+
+	_duel3d_input_provider(slot) {
+		const player_id = slot + 1;
+		const keys_map = player_id === 1 ? this.p1_keys : this.p2_keys;
+		const pad_map = player_id === 1 ? this.p1_pad : this.p2_pad;
+		const inp = this._read_player_inputs(player_id, keys_map, pad_map);
+
+		const connected = getConnectedGamepads();
+		if (connected.length >= player_id) {
+			const pad = connected[player_id - 1];
+			const PAD_LOOK_DEADZONE = 0.15;
+			const rx = getJoyAxis(pad, JOY_AXIS_RIGHT_X);
+			const ry = getJoyAxis(pad, JOY_AXIS_RIGHT_Y);
+			inp.look_x = Math.abs(rx) > PAD_LOOK_DEADZONE ? rx : 0.0;
+			inp.look_y = Math.abs(ry) > PAD_LOOK_DEADZONE ? ry : 0.0;
+			inp.has_pad = true;
+		} else {
+			inp.look_x = 0.0;
+			inp.look_y = 0.0;
+			inp.has_pad = false;
+		}
+		return inp;
+	}
+
+	_on_puju_duel_finished(winner_slot) {
+		if (!this.duel || Object.keys(this.duel).length === 0) return;
+
+		const d = this.duel;
+		const owner = d.owner;
+		const victim = d.victim;
+		const fighters_arr = [owner, victim];
+
+		if (winner_slot >= 0 && winner_slot <= 1) {
+			const loser = fighters_arr[1 - winner_slot];
+			loser.damage_percent += 60.0;
+			loser.vx = winner_slot === 0 ? 14.0 : -14.0;
+			loser.vy = -10.0;
+			loser.state = Fighter.St.HIT;
+			loser.stun = 30;
+			loser.on_ground = false;
+			this.hitstop = 15;
+			this._play_sfx(this._fx_names(loser, "hurt"));
+		} else {
+			owner.damage_percent += 30.0;
+			victim.damage_percent += 30.0;
+			this.hitstop = 8;
+		}
+
+		for (const f of fighters_arr) {
+			f.invulnerable_timer = Math.max(f.invulnerable_timer, 60);
+			if (f.state === Fighter.St.ULTIMATE) {
+				f.state = Fighter.St.IDLE;
+				f.frame = 0;
+			}
+		}
+
+		this.duel = {};
+		if (this.duel_3d) {
+			this.duel_3d.destroy();
+			this.duel_3d = null;
+		}
+	}
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+	const app = new SuperCangrejosApp();
+	app.init();
+	window.__SCB_APP__ = app;
+});

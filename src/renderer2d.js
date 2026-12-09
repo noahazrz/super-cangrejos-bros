@@ -1,0 +1,1463 @@
+import { Color, PI, Rect2, TAU, Vector2, clamp, isValidIntString, lerp } from "./core.js";
+import { Fighter } from "./fighter.js";
+import { InputManager } from "./input_manager.js";
+import { NetworkManager } from "./network_manager.js";
+
+const FONT_FAMILY = '"Segoe UI", system-ui, -apple-system, sans-serif';
+
+export class Renderer2D {
+	constructor(app) {
+		this.app = app;
+		this.ctx = null;
+		this.dpr = 1;
+	}
+
+	_nowMs() {
+		return typeof performance !== "undefined" ? performance.now() : Date.now();
+	}
+
+	_applyTransform(pos, rot, sc) {
+		const ctx = this.ctx;
+		const a = this.app;
+		if (a.world_mode) {
+			ctx.setTransform(
+				a.cam_zoom * this.dpr, 0,
+				0, a.cam_zoom * this.dpr,
+				(a.W * 0.5 - a.cam_center.x * a.cam_zoom) * this.dpr,
+				(a.H * 0.5 - a.cam_center.y * a.cam_zoom) * this.dpr
+			);
+		} else {
+			ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+		}
+		ctx.translate(pos.x, pos.y);
+		if (rot !== 0) ctx.rotate(rot);
+		if (sc.x !== 1 || sc.y !== 1) ctx.scale(sc.x, sc.y);
+	}
+
+	_resetTransform() {
+		const ctx = this.ctx;
+		const a = this.app;
+		if (a.world_mode) {
+			ctx.setTransform(
+				a.cam_zoom * this.dpr, 0,
+				0, a.cam_zoom * this.dpr,
+				(a.W * 0.5 - a.cam_center.x * a.cam_zoom) * this.dpr,
+				(a.H * 0.5 - a.cam_center.y * a.cam_zoom) * this.dpr
+			);
+		} else {
+			ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+		}
+	}
+
+	_drawRect(r, col, filled = true, lineWidth = 1.0) {
+		const ctx = this.ctx;
+		if (filled) {
+			ctx.fillStyle = col.toCss();
+			ctx.fillRect(r.position.x, r.position.y, r.size.x, r.size.y);
+		} else {
+			ctx.strokeStyle = col.toCss();
+			ctx.lineWidth = lineWidth;
+			ctx.strokeRect(r.position.x, r.position.y, r.size.x, r.size.y);
+		}
+	}
+
+	_drawLine(p1, p2, col, width = 1.0, rounded = false) {
+		const ctx = this.ctx;
+		ctx.beginPath();
+		ctx.moveTo(p1.x, p1.y);
+		ctx.lineTo(p2.x, p2.y);
+		ctx.strokeStyle = col.toCss();
+		ctx.lineWidth = width;
+		ctx.lineCap = rounded ? "round" : "butt";
+		ctx.stroke();
+	}
+
+	_drawCircle(center, r, col) {
+		const ctx = this.ctx;
+		ctx.beginPath();
+		ctx.arc(center.x, center.y, Math.max(0.1, r), 0, TAU);
+		ctx.fillStyle = col.toCss();
+		ctx.fill();
+	}
+
+	_drawArc(center, r, startAngle, endAngle, col, width = 1.0) {
+		const ctx = this.ctx;
+		ctx.beginPath();
+		ctx.arc(center.x, center.y, Math.max(0.1, r), startAngle, endAngle);
+		ctx.strokeStyle = col.toCss();
+		ctx.lineWidth = width;
+		ctx.lineCap = "round";
+		ctx.stroke();
+	}
+
+	_drawPolygon(pts, col) {
+		if (!pts || pts.length < 3) return;
+		const ctx = this.ctx;
+		ctx.beginPath();
+		ctx.moveTo(pts[0].x, pts[0].y);
+		for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+		ctx.closePath();
+		ctx.fillStyle = col.toCss();
+		ctx.fill();
+	}
+
+	_drawPolyline(pts, col, width = 1.0) {
+		if (!pts || pts.length < 2) return;
+		const ctx = this.ctx;
+		ctx.beginPath();
+		ctx.moveTo(pts[0].x, pts[0].y);
+		for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+		ctx.strokeStyle = col.toCss();
+		ctx.lineWidth = width;
+		ctx.lineJoin = "round";
+		ctx.stroke();
+	}
+
+	_drawString(pos, str, align = "left", width = 0, size = 16, col = Color.WHITE) {
+		const ctx = this.ctx;
+		ctx.font = `700 ${size}px ${FONT_FAMILY}`;
+		ctx.fillStyle = col.toCss();
+		ctx.textBaseline = "alphabetic";
+		let tx = pos.x;
+		if (align === "center") {
+			ctx.textAlign = "center";
+			tx = pos.x + width * 0.5;
+		} else if (align === "right") {
+			ctx.textAlign = "right";
+			tx = pos.x + width;
+		} else {
+			ctx.textAlign = "left";
+		}
+		ctx.fillText(String(str), tx, pos.y);
+	}
+
+	_text(s, y, size, col = Color.WHITE, x = 0.0, w = this.app.W) {
+		this._drawString(new Vector2(x, y), s, "center", w, size, col);
+	}
+
+	_stext(s, y, size, col = Color.WHITE, x = 0.0, w = this.app.W) {
+		const was = this.app.world_mode;
+		this.app.world_mode = false;
+		this._resetTransform();
+		this._text(s, y, size, col, x, w);
+		this.app.world_mode = was;
+		this._resetTransform();
+	}
+
+	_drawTextureRect(img, rect, modColor = Color.WHITE) {
+		if (!img || !img.complete || img.naturalWidth === 0) return;
+		const ctx = this.ctx;
+		const hasAlpha = modColor.a < 0.999;
+		const isRedTint = modColor.r > 0.9 && modColor.g < 0.5 && modColor.b < 0.5;
+		ctx.save();
+		if (hasAlpha) ctx.globalAlpha = clamp(modColor.a, 0, 1);
+		ctx.drawImage(img, rect.position.x, rect.position.y, rect.size.x, rect.size.y);
+		if (isRedTint) {
+			ctx.globalCompositeOperation = "source-atop";
+			ctx.fillStyle = "rgba(255, 50, 50, 0.45)";
+			ctx.fillRect(rect.position.x, rect.position.y, rect.size.x, rect.size.y);
+		}
+		ctx.restore();
+	}
+
+	render(ctx, dpr) {
+		this.ctx = ctx;
+		this.dpr = dpr;
+		const a = this.app;
+
+		a.world_mode = false;
+		this._resetTransform();
+		ctx.clearRect(0, 0, a.W, a.H);
+
+		switch (a.page) {
+			case a.Page.MODE:
+			case a.Page.ONLINE_UI:
+				this._draw_mode();
+				break;
+			case a.Page.SELECT:
+				this._draw_select();
+				break;
+			case a.Page.STAGE_SELECT:
+				this._draw_stage_select();
+				break;
+			case a.Page.FIGHT:
+				this._draw_fight();
+				break;
+			case a.Page.PAUSE:
+				this._draw_fight();
+				this._draw_pause();
+				break;
+			case a.Page.OPTIONS:
+				this._draw_options();
+				break;
+		}
+	}
+
+	_draw_glass_panel(r, border_color = new Color(0.3, 0.4, 0.6, 0.5), bg_color = new Color(0.06, 0.05, 0.12, 0.9), brackets = true) {
+		this._drawRect(r, bg_color, true);
+		this._drawLine(new Vector2(r.position.x + 2.0, r.position.y + 1.0), new Vector2(r.position.x + r.size.x - 2.0, r.position.y + 1.0), new Color(1, 1, 1, 0.22), 1.0);
+		this._drawRect(r, border_color, false, 1.5);
+		if (brackets) {
+			const bl = 10.0;
+			const c = border_color.withAlpha(1.0);
+			const rx = r.position.x, ry = r.position.y, rw = r.size.x, rh = r.size.y;
+			this._drawLine(new Vector2(rx, ry), new Vector2(rx + bl, ry), c, 2.5);
+			this._drawLine(new Vector2(rx, ry), new Vector2(rx, ry + bl), c, 2.5);
+			this._drawLine(new Vector2(rx + rw - bl, ry), new Vector2(rx + rw, ry), c, 2.5);
+			this._drawLine(new Vector2(rx + rw, ry), new Vector2(rx + rw, ry + bl), c, 2.5);
+			this._drawLine(new Vector2(rx, ry + rh - bl), new Vector2(rx, ry + rh), c, 2.5);
+			this._drawLine(new Vector2(rx, ry + rh), new Vector2(rx + bl, ry + rh), c, 2.5);
+			this._drawLine(new Vector2(rx + rw - bl, ry + rh), new Vector2(rx + rw, ry + rh), c, 2.5);
+			this._drawLine(new Vector2(rx + rw, ry + rh - bl), new Vector2(rx + rw, ry + rh), c, 2.5);
+		}
+	}
+
+	_draw_badge(r, text, text_col, bg_col, border_col = Color.TRANSPARENT, font_size = 14) {
+		this._drawRect(r, bg_col, true);
+		if (border_col.a > 0) this._drawRect(r, border_col, false, 1.0);
+		this._drawString(new Vector2(r.position.x, r.position.y + r.size.y * 0.72), text, "center", r.size.x, font_size, text_col);
+	}
+
+	_draw_smash_pip_meter(pos, label, pips, max_pips, val_str, col, w = 230.0) {
+		this._drawString(new Vector2(pos.x, pos.y + 11.0), label, "left", 72.0, 11, new Color(0.88, 0.9, 0.96));
+		const pip_start_x = pos.x + 74.0;
+		const pip_w = 9.0;
+		const pip_h = 10.0;
+		const gap = 2.5;
+		for (let p = 0; p < max_pips; p++) {
+			const px = pip_start_x + p * (pip_w + gap);
+			const pr = new Rect2(px, pos.y + 2.0, pip_w, pip_h);
+			if (p < pips) {
+				this._drawRect(pr, col, true);
+				this._drawLine(new Vector2(px, pos.y + 2.0), new Vector2(px + pip_w, pos.y + 2.0), new Color(1, 1, 1, 0.6), 1.0);
+			} else {
+				this._drawRect(pr, new Color(1, 1, 1, 0.08), true);
+				this._drawRect(pr, new Color(1, 1, 1, 0.2), false, 1.0);
+			}
+		}
+		this._drawString(new Vector2(pos.x + w - 42.0, pos.y + 11.0), val_str, "right", 42.0, 10, col);
+	}
+
+	_draw_portrait(c_name, c_col, target_r, flip = false, mod_color = Color.WHITE) {
+		if (isValidIntString(c_name)) {
+			const fs = Math.floor(clamp(target_r.size.y * 0.7, 14.0, 90.0));
+			this._drawString(
+				new Vector2(target_r.position.x, target_r.position.y + target_r.size.y * 0.5 + fs * 0.35),
+				c_name, "center", target_r.size.x, fs, new Color(0.6, 0.6, 0.66, 0.85)
+			);
+			return;
+		}
+		const char_file = c_name.toLowerCase();
+		const tex = this.app._get_sprite(`res://sprites/${char_file}/${char_file}_idle.png`);
+		if (tex) {
+			const img_w = tex.naturalWidth;
+			const img_h = tex.naturalHeight;
+			const sc = Math.min(target_r.size.x / img_w, target_r.size.y / img_h);
+			const dw = img_w * sc;
+			const dh = img_h * sc;
+			const pos = new Vector2(target_r.position.x + (target_r.size.x - dw) * 0.5, target_r.position.y + (target_r.size.y - dh) * 0.5);
+			this._applyTransform(pos.add(new Vector2(dw * 0.5, dh * 0.5)), 0.0, new Vector2(flip ? -1.0 : 1.0, 1.0));
+			this._drawTextureRect(tex, new Rect2(-dw * 0.5, -dh * 0.5, dw, dh), mod_color);
+			this._resetTransform();
+		} else {
+			const cx = target_r.position.x + target_r.size.x * 0.5;
+			const cy = target_r.position.y + target_r.size.y * 0.5;
+			this._drawCircle(new Vector2(cx, cy - 20.0), 30.0, c_col);
+			this._drawCircle(new Vector2(cx, cy - 20.0), 24.0, Color.BLACK);
+			this._drawCircle(new Vector2(cx, cy - 20.0), 20.0, c_col);
+		}
+	}
+
+	_draw_smash_card(idx, is_left, ready) {
+		const a = this.app;
+		const card_x = is_left ? 18.0 : 586.0;
+		const card_y = 295.0;
+		const card_w = 548.0;
+		const card_h = 315.0;
+		const card_r = new Rect2(card_x, card_y, card_w, card_h);
+
+		const p_col = is_left ? Color.fromHex("00e5ff") : Color.fromHex("ff4d6d");
+		const c_data = a.chars[idx];
+		const c_name = c_data.name;
+		const c_col = c_data.color;
+		const stats = Fighter.get_display_stats(c_name);
+
+		const border_col = ready ? Color.fromHex("ffd166") : p_col;
+		this._draw_glass_panel(card_r, border_col, new Color(0.05, 0.04, 0.11, 0.94), true);
+
+		for (let s = 0; s < 5; s++) {
+			const sx = card_x + 50.0 + s * 90.0;
+			this._drawLine(new Vector2(sx, card_y), new Vector2(sx - 40.0, card_y + card_h), c_col.withAlpha(0.05), 18.0);
+		}
+
+		const port_cx = card_x + (is_left ? 100.0 : card_w - 100.0);
+		const port_cy = card_y + 150.0;
+		this._drawCircle(new Vector2(port_cx, port_cy), 80.0, c_col.withAlpha(0.18));
+
+		const now = this._nowMs();
+		const bob = Math.sin(now * 0.005) * 4.0;
+		const port_r = new Rect2(card_x + (is_left ? 15.0 : card_w - 200.0), card_y + 35.0 + bob, 185.0, 230.0);
+		this._draw_portrait(c_name, c_col, port_r, !is_left, ready ? Color.WHITE : new Color(0.9, 0.9, 0.95));
+
+		const info_x = card_x + (is_left ? 210.0 : 20.0);
+		const info_w = 318.0;
+
+		let tag_str = is_left ? "JUGADOR 1" : (a.vs_bot ? "CPU (BOT)" : "JUGADOR 2");
+		if (NetworkManager.is_online && !is_left) tag_str = "JUGADOR 2 (ONLINE)";
+		this._draw_badge(new Rect2(info_x, card_y + 14.0, 95.0, 22.0), tag_str, Color.BLACK, p_col, Color.TRANSPARENT, 11);
+
+		if (!is_left && a.vs_bot && !NetworkManager.is_online) {
+			const diff_name = a.CPU_DIFFICULTY_NAMES[a.cpu_difficulty];
+			const diff_col = a.CPU_DIFFICULTY_COLORS[a.cpu_difficulty];
+			this._draw_badge(new Rect2(info_x + 102.0, card_y + 14.0, info_w - 102.0, 22.0), `NIVEL: ◄ ${diff_name} ►`, Color.BLACK, diff_col, Color.WHITE, 11);
+		} else {
+			const status_text = ready ? "★ ¡LISTO PARA COMBATIR! ★" : "SELECCIONANDO...";
+			const status_col = ready ? Color.fromHex("2ecc71") : new Color(1, 1, 1, 0.6);
+			this._drawString(new Vector2(info_x + 105.0, card_y + 29.0), status_text, "left", info_w - 105.0, 11, status_col);
+		}
+
+		const name_banner_r = new Rect2(info_x, card_y + 42.0, info_w, 38.0);
+		this._drawRect(name_banner_r, c_col.withAlpha(0.25), true);
+		this._drawRect(name_banner_r, c_col, false, 1.5);
+		this._drawRect(new Rect2(info_x, card_y + 42.0, 6.0, 38.0), c_col, true);
+		this._drawString(new Vector2(info_x + 16.0, card_y + 69.0), c_name, "left", info_w - 30.0, 26, Color.WHITE);
+
+		const my = card_y + 96.0;
+		this._draw_smash_pip_meter(new Vector2(info_x, my), "PESO", stats.weight_pips, 10, stats.weight.toFixed(2), Color.fromHex("ff4d6d"), info_w);
+		this._draw_smash_pip_meter(new Vector2(info_x, my + 22.0), "VELOCIDAD", stats.spd_pips, 10, stats.spd.toFixed(1), Color.fromHex("ffd166"), info_w);
+		this._draw_smash_pip_meter(new Vector2(info_x, my + 44.0), "ALCANCE", stats.reach_pips, 10, `${Math.round(stats.reach)} px`, Color.fromHex("4cc9f0"), info_w);
+		this._draw_smash_pip_meter(new Vector2(info_x, my + 66.0), "SALTO", stats.jump_pips, 10, stats.jump.toFixed(0), Color.fromHex("9b5de5"), info_w);
+		this._draw_smash_pip_meter(new Vector2(info_x, my + 88.0), "FUERZA", stats.power_pips, 10, `${stats.power} dmg`, Color.fromHex("ff8c42"), info_w);
+
+		const prompt_r = new Rect2(card_x + 10.0, card_y + card_h - 36.0, card_w - 20.0, 26.0);
+		const pulse = 0.5 + 0.5 * Math.sin(now * 0.01);
+		if (ready) {
+			this._drawRect(prompt_r, Color.fromHex("2ecc71", 0.3 + 0.15 * pulse), true);
+			this._drawRect(prompt_r, Color.fromHex("2ecc71"), false, 1.5);
+			this._text("¡LUCHADOR CONFIRMADO!", prompt_r.position.y + 18.0, 13, Color.fromHex("ffd166"), prompt_r.position.x, prompt_r.size.x);
+		} else {
+			this._drawRect(prompt_r, new Color(0, 0, 0, 0.4), true);
+			this._drawRect(prompt_r, p_col.withAlpha(0.5), false, 1.0);
+			const btn_label = is_left
+				? "PULSA [ J / ESPACIO / BOTÓN A ] PARA FIJAR"
+				: (!a.vs_bot ? "PULSA [ ENTER / NUMPAD 1 / BOTÓN A ] PARA FIJAR" : "FLECHAS: PERSONAJE  |  [C / TAB / LB / RB]: DIFICULTAD");
+			this._text(btn_label, prompt_r.position.y + 18.0, 12, new Color(1, 1, 1, 0.8), prompt_r.position.x, prompt_r.size.x);
+		}
+	}
+
+	_draw_stage() {
+		const a = this.app;
+		const bg_tex = a._get_bg_texture(a.stages[a.stage_idx].image);
+		if (bg_tex) {
+			this._drawTextureRect(bg_tex, new Rect2(0, 0, a.W, a.H));
+			this._drawRect(new Rect2(0, 0, a.W, a.H), new Color(0.02, 0.02, 0.06, 0.18), true);
+		} else {
+			this._drawRect(new Rect2(0, 0, a.W, a.H), Color.fromHex("100e1c"), true);
+		}
+	}
+
+	_draw_world_stage() {
+		const a = this.app;
+		const st = a.stages[a.stage_idx];
+		const c = st.color;
+		const ww = Fighter.WORLD_W;
+		const wh = Fighter.WORLD_H;
+		const bg = a._get_bg_texture(st.image);
+
+		if (bg) {
+			this._drawTextureRect(bg, new Rect2(0, 0, ww, wh));
+			this._drawRect(new Rect2(0, 0, ww, wh), new Color(0.02, 0.02, 0.06, 0.22), true);
+		} else {
+			this._drawRect(new Rect2(0, 0, ww, wh), Color.fromHex("100e1c"), true);
+		}
+
+		const abyss_r = new Rect2(0, 720.0, ww, wh - 720.0);
+		this._drawRect(abyss_r, new Color(0.03, 0.02, 0.07, 0.65), true);
+		this._drawLine(new Vector2(0, 720.0), new Vector2(ww, 720.0), Color.fromHex("e63946", 0.3), 3.0);
+
+		const main_r = st.main_stage;
+		const island_bottom = main_r.position.y + 110.0;
+		const island_pts = [
+			new Vector2(main_r.position.x, main_r.position.y + main_r.size.y),
+			new Vector2(main_r.position.x + 120.0, island_bottom),
+			new Vector2(main_r.end.x - 120.0, island_bottom),
+			new Vector2(main_r.end.x, main_r.position.y + main_r.size.y),
+		];
+		this._drawPolygon(island_pts, new Color(0.08, 0.07, 0.14, 0.95));
+		this._drawPolyline([...island_pts, island_pts[0]], c.withAlpha(0.5), 2.0);
+
+		this._drawRect(main_r, new Color(0.12, 0.11, 0.2, 0.98), true);
+		this._drawRect(new Rect2(main_r.position.x, main_r.position.y, main_r.size.x, 6.0), c, true);
+		this._drawRect(main_r, Color.fromHex("ffd166", 0.8), false, 2.0);
+
+		for (const r of st.platforms) {
+			if (r.equals(main_r)) continue;
+			this._drawRect(r, new Color(0.07, 0.06, 0.15, 0.92), true);
+			this._drawRect(new Rect2(r.position.x, r.position.y, r.size.x, 4.0), c, true);
+			this._drawRect(r, c.withAlpha(0.7), false, 1.5);
+		}
+	}
+
+	_draw_mode() {
+		const a = this.app;
+		this._draw_stage();
+		this._drawRect(new Rect2(0, 0, a.W, a.H), new Color(0.04, 0.03, 0.09, 0.72), true);
+
+		const title_r = new Rect2((a.W - 600.0) * 0.5, 90.0, 600.0, 95.0);
+		this._draw_glass_panel(title_r, Color.fromHex("ffd166"), new Color(0.08, 0.07, 0.16, 0.95), true);
+		this._text("Super Cangrejos Bros", 148, 54, Color.fromHex("ffd166"), title_r.position.x, title_r.size.x);
+		this._draw_badge(new Rect2((a.W - 300.0) * 0.5, 158.0, 300.0, 20.0), "★ Alpha 0.8 ★", Color.fromHex("00e5ff"), new Color(0, 0, 0, 0.7), Color.fromHex("00e5ff", 0.5), 11);
+
+		const opts = ["1 JUGADOR  (vs CPU)", "2 JUGADORES  (Local)", "MULTIJUGADOR ONLINE", "OPCIONES Y CONTROLES", "SALIR DEL JUEGO"];
+		const pulse = 0.5 + 0.5 * Math.sin(this._nowMs() * 0.007);
+		const btn_w = 440.0;
+		const btn_h = 48.0;
+		const btn_x = (a.W - btn_w) * 0.5;
+
+		for (let i = 0; i < opts.length; i++) {
+			const sel = i === a.mode_idx;
+			const by = 230.0 + i * 62.0;
+			const br = new Rect2(btn_x, by, btn_w, btn_h);
+
+			const bg_col = sel ? Color.fromHex("00e5ff", 0.25 + 0.1 * pulse) : new Color(0.08, 0.07, 0.16, 0.8);
+			const border_col = sel ? Color.fromHex("ffd166") : new Color(1, 1, 1, 0.2);
+			this._drawRect(br, bg_col, true);
+			this._drawRect(br, border_col, false, sel ? 2.5 : 1.0);
+
+			if (sel) {
+				this._drawRect(new Rect2(btn_x, by, 8.0, btn_h), Color.fromHex("ffd166"), true);
+				this._text("►", by + 31.0, 18, Color.fromHex("ffd166"), btn_x + 16.0, 24.0);
+			}
+
+			const label_x = btn_x + (sel ? 36.0 : 18.0);
+			this._drawString(new Vector2(label_x, by + 31.0), opts[i], "left", btn_w - 50.0, 18, sel ? Color.WHITE : new Color(0.85, 0.85, 0.9, 0.65));
+		}
+
+		this._text("[W / S / Stick / D-Pad] Moverse     [ENTER / Botón A / Clic] Seleccionar     [Mando: (+)] Opciones", 612, 14, new Color(1, 1, 1, 0.65));
+	}
+
+	_draw_select() {
+		const a = this.app;
+		this._draw_stage();
+		this._drawRect(new Rect2(0, 0, a.W, a.H), new Color(0.04, 0.03, 0.08, 0.85), true);
+
+		const header_r = new Rect2((a.W - 480.0) * 0.5, 14.0, 480.0, 42.0);
+		this._draw_glass_panel(header_r, Color.fromHex("ffd166"), new Color(0.08, 0.07, 0.16, 0.9), false);
+		this._text("ELIGE TU LUCHADOR", 42.0, 26, Color.fromHex("ffd166"), header_r.position.x, header_r.size.x);
+
+		for (let i = 0; i < a.chars.length; i++) {
+			const c_data = a.chars[i];
+			const c_name = c_data.name;
+			const c_col = c_data.color;
+			const r = a._cell_rect(i);
+			const is_placeholder = isValidIntString(c_name);
+
+			const is_p1_here = a.p1_idx === i;
+			const is_p2_here = a.p2_idx === i;
+
+			let cell_border = new Color(1, 1, 1, 0.25);
+			if (is_p1_here && is_p2_here) cell_border = Color.fromHex("ffd166");
+			else if (is_p1_here) cell_border = Color.fromHex("00e5ff");
+			else if (is_p2_here) cell_border = Color.fromHex("ff4d6d");
+
+			const cell_bg = (is_p1_here || is_p2_here) ? c_col.withAlpha(0.18) : new Color(0.07, 0.06, 0.14, 0.85);
+			this._draw_glass_panel(r, cell_border, cell_bg, is_p1_here || is_p2_here);
+
+			if (is_placeholder) {
+				this._draw_portrait(c_name, c_col, new Rect2(r.position.x + 4.0, r.position.y + 4.0, r.size.x - 8.0, r.size.y - 8.0));
+			} else {
+				const port_r = new Rect2(r.position.x + 4.0, r.position.y + 3.0, r.size.x - 8.0, r.size.y - 20.0);
+				this._draw_portrait(c_name, c_col, port_r);
+				const banner_r = new Rect2(r.position.x + 3.0, r.position.y + r.size.y - 15.0, r.size.x - 6.0, 13.0);
+				this._drawRect(banner_r, new Color(0, 0, 0, 0.7), true);
+				this._drawString(new Vector2(banner_r.position.x, banner_r.position.y + 10.0), c_name, "center", banner_r.size.x, 10, Color.WHITE);
+			}
+
+			if (is_p1_here) {
+				this._draw_badge(new Rect2(r.position.x + 2.0, r.position.y + 2.0, 26.0, 13.0), "P1", Color.BLACK, Color.fromHex("00e5ff"), Color.TRANSPARENT, 10);
+			}
+			if (is_p2_here) {
+				this._draw_badge(new Rect2(r.end.x - 34.0, r.position.y + 2.0, 32.0, 13.0), a.vs_bot ? "CPU" : "P2", Color.BLACK, Color.fromHex("ff4d6d"), Color.TRANSPARENT, 10);
+			}
+		}
+
+		this._draw_smash_card(a.p1_idx, true, a.p1_locked);
+		this._draw_smash_card(a.p2_idx, false, a.p2_locked);
+
+		this._text("[W/A/S/D / Flechas / Clic] Moverse     [J / ESPACIO / Botón A] Fijar     [C / TAB / LB / RB] Nivel CPU     [ESC] Volver", 636, 13, new Color(1, 1, 1, 0.7));
+	}
+
+	_draw_stage_select() {
+		const a = this.app;
+		this._draw_stage();
+		this._drawRect(new Rect2(0, 0, a.W, a.H), new Color(0.04, 0.03, 0.08, 0.85), true);
+
+		const header_r = new Rect2((a.W - 560.0) * 0.5, 14.0, 560.0, 44.0);
+		this._draw_glass_panel(header_r, Color.fromHex("ffd166"), new Color(0.08, 0.07, 0.16, 0.9), false);
+		this._text("SELECCIONA EL ESCENARIO FLOTANTE", 44.0, 24, Color.fromHex("ffd166"), header_r.position.x, header_r.size.x);
+
+		const cur_st = a.stages[a.stage_idx];
+		const bg_tex = a._get_bg_texture(cur_st.image);
+
+		const grid_ox = 24.0;
+		const grid_oy = 74.0;
+		const card_w = 136.0;
+		const card_h = 158.0;
+		const gap_x = 12.0;
+		const gap_y = 12.0;
+		const cols = 4;
+		const pulse = 0.5 + 0.5 * Math.sin(this._nowMs() * 0.008);
+
+		for (let i = 0; i < a.stages.length; i++) {
+			const st = a.stages[i];
+			const col = i % cols;
+			const row = Math.floor(i / cols);
+			const rx = grid_ox + col * (card_w + gap_x);
+			const ry = grid_oy + row * (card_h + gap_y);
+			const card_r = new Rect2(rx, ry, card_w, card_h);
+			const is_sel = i === a.stage_idx;
+
+			const border_col = is_sel ? Color.fromHex("ffd166") : new Color(1, 1, 1, 0.25);
+			const bg_col = is_sel ? st.color.withAlpha(0.25 + 0.1 * pulse) : new Color(0.06, 0.05, 0.12, 0.9);
+			this._draw_glass_panel(card_r, border_col, bg_col, is_sel);
+
+			const thumb_tex = a._get_bg_texture(st.image);
+			const thumb_r = new Rect2(rx + 6.0, ry + 6.0, card_w - 12.0, 92.0);
+			if (thumb_tex) {
+				this._drawTextureRect(thumb_tex, thumb_r);
+				this._drawRect(thumb_r, Color.fromHex(is_sel ? "ffd166" : "ffffff", is_sel ? 0.4 : 0.2), false, 1.5);
+			} else {
+				this._drawRect(thumb_r, st.color.withAlpha(0.4), true);
+			}
+
+			const tag_y = ry + 104.0;
+			this._draw_badge(new Rect2(rx + 6.0, tag_y, card_w - 12.0, 18.0), st.location.toUpperCase(), Color.BLACK, st.color, Color.TRANSPARENT, 10);
+			this._drawString(new Vector2(rx + 4.0, tag_y + 32.0), st.name, "center", card_w - 8.0, 12, is_sel ? Color.WHITE : new Color(0.85, 0.85, 0.9));
+
+			if (is_sel) {
+				this._draw_badge(new Rect2(rx + (card_w - 60.0) * 0.5, ry - 8.0, 60.0, 16.0), "★ ELEGIDO", Color.BLACK, Color.fromHex("ffd166"), Color.WHITE, 9);
+			}
+		}
+
+		const spot_x = 630.0;
+		const spot_y = 74.0;
+		const spot_w = 498.0;
+		const spot_h = 380.0;
+		const spot_r = new Rect2(spot_x, spot_y, spot_w, spot_h);
+
+		const cur_col = cur_st.color;
+		this._draw_glass_panel(spot_r, cur_col, new Color(0.06, 0.05, 0.13, 0.95), true);
+
+		const big_photo_r = new Rect2(spot_x + 16.0, spot_y + 16.0, spot_w - 32.0, 230.0);
+		if (bg_tex) {
+			this._drawTextureRect(bg_tex, big_photo_r);
+			this._drawRect(big_photo_r, cur_col, false, 2.0);
+		} else {
+			this._drawRect(big_photo_r, cur_col.withAlpha(0.3), true);
+		}
+
+		const match_str = `⚔ COMBATE A 3 VIDAS (STOCKS): ${a.chars[a.p1_idx].name} VS ${a.chars[a.p2_idx].name}`;
+		this._draw_badge(new Rect2(spot_x + 16.0, spot_y + 262.0, spot_w - 32.0, 24.0), match_str, Color.WHITE, Color.fromHex("00e5ff", 0.2), Color.fromHex("00e5ff", 0.6), 12);
+
+		const go_btn_r = new Rect2(spot_x + 16.0, spot_y + 298.0, spot_w - 32.0, 48.0);
+		const go_pulse = 0.5 + 0.5 * Math.sin(this._nowMs() * 0.01);
+		this._drawRect(go_btn_r, Color.fromHex("ffd166", 0.3 + 0.2 * go_pulse), true);
+		this._drawRect(go_btn_r, Color.fromHex("ffd166"), false, 2.5);
+		this._text("► [ ENTER / BOTÓN A ]  ¡LUCHAR AQUÍ! ◄", go_btn_r.position.y + 30.0, 18, Color.WHITE, go_btn_r.position.x, go_btn_r.size.x);
+
+		this._text("[W/A/S/D / Flechas / Clic] Elegir Escenario     [ENTER / Botón A] Iniciar Combate     [ESC] Cambiar Luchadores", 636, 13, new Color(1, 1, 1, 0.7));
+	}
+
+	_draw_options() {
+		const a = this.app;
+		this._draw_stage();
+		this._drawRect(new Rect2(0, 0, a.W, a.H), new Color(0.04, 0.03, 0.08, 0.82), true);
+
+		this._text("AJUSTES Y CONTROLES", 65, 40, Color.fromHex("ffd166"));
+		this._text("P1: WASD + Espacio (Salto) + Y (Puño), U (Patada), I (Ulti) | P2: Flechas + Num 0 (Salto) + L (Puño), Ñ (Patada), K (Ulti)", 92, 16, new Color(1, 1, 1, 0.6));
+		this._text("AGARRE: P1 = H  |  P2 = P  |  Mando = LB / RB     (en agarre: dirección = lanzar, PUÑO = pellizco)", 107, 12, Color.fromHex("00e5ff", 0.8));
+
+		const tab_names = ["J1 TECLADO", "J1 MANDO", "J2 TECLADO", "J2 MANDO", "SISTEMA"];
+		const tab_w = 155.0;
+		const tab_gap = 10.0;
+		const tab_ox = (a.W - (5 * tab_w + 4 * tab_gap)) * 0.5;
+		const tab_y = 115.0;
+
+		for (let t = 0; t < 5; t++) {
+			const tr = new Rect2(tab_ox + t * (tab_w + tab_gap), tab_y, tab_w, 36.0);
+			const is_sel = t === a.opt_tab;
+			const bg = is_sel ? Color.fromHex("00e5ff", 0.25) : new Color(0, 0, 0, 0.5);
+			const border = is_sel ? Color.fromHex("00e5ff") : new Color(1, 1, 1, 0.2);
+			this._drawRect(tr, bg, true);
+			this._drawRect(tr, border, false, is_sel ? 2.0 : 1.0);
+			this._text(tab_names[t], tab_y + 24.0, 14, is_sel ? Color.WHITE : new Color(1, 1, 1, 0.6), tr.position.x, tr.size.x);
+		}
+
+		this._text("[Q / E] o [LB / RB] o [← / →] Cambiar Pestaña", 175, 14, Color.fromHex("00e5ff", 0.8));
+
+		const box_w = 780.0;
+		const box_h = 390.0;
+		const box_r = new Rect2((a.W - box_w) * 0.5, 190.0, box_w, box_h);
+		this._draw_glass_panel(box_r, Color.fromHex("6c5ce7", 0.6), new Color(0.06, 0.05, 0.13, 0.94), true);
+
+		if (a.opt_tab <= 3) {
+			const is_p1 = a.opt_tab === 0 || a.opt_tab === 1;
+			const is_keys = a.opt_tab === 0 || a.opt_tab === 2;
+			const rows_data = [];
+			for (const act of InputManager.ACTION_ORDER) {
+				const act_name = InputManager.ACTION_LABELS[act];
+				const bound_str = is_keys
+					? a._key_name((is_p1 ? a.p1_keys : a.p2_keys)[act] ?? "")
+					: a._joy_button_name((is_p1 ? a.p1_pad : a.p2_pad)[act] ?? 0);
+				rows_data.push([act_name, bound_str]);
+			}
+			rows_data.push(["Restablecer controles de este dispositivo a valores de fábrica", "RESTABLECER"]);
+			rows_data.push(["Guardar y volver", "VOLVER"]);
+
+			for (let r_idx = 0; r_idx < rows_data.length; r_idx++) {
+				const ry = box_r.position.y + 12.0 + r_idx * 35.0;
+				const row_r = new Rect2(box_r.position.x + 20.0, ry, box_w - 40.0, 28.0);
+				const is_row_sel = r_idx === a.opt_row;
+
+				if (is_row_sel) {
+					this._drawRect(row_r, Color.fromHex("00e5ff", 0.2), true);
+					this._drawRect(row_r, Color.fromHex("00e5ff"), false, 1.5);
+					this._text("►", ry + 19.0, 15, Color.fromHex("ffd166"), row_r.position.x - 14.0, 20.0);
+				}
+
+				const txt_col = is_row_sel ? Color.WHITE : new Color(0.85, 0.85, 0.9);
+				this._drawString(new Vector2(row_r.position.x + 12.0, ry + 19.0), rows_data[r_idx][0], "left", 450.0, 13, txt_col);
+
+				const pill_r = new Rect2(row_r.position.x + row_r.size.x - 190.0, ry + 2.0, 180.0, 24.0);
+				const pill_bg = is_row_sel ? Color.fromHex("ffd166", 0.25) : new Color(0, 0, 0, 0.4);
+				const pill_border = is_row_sel ? Color.fromHex("ffd166") : new Color(1, 1, 1, 0.25);
+				this._drawRect(pill_r, pill_bg, true);
+				this._drawRect(pill_r, pill_border, false, 1.0);
+				this._text(rows_data[r_idx][1], ry + 17.0, 12, is_row_sel ? Color.fromHex("ffd166") : new Color(1, 1, 1, 0.8), pill_r.position.x, pill_r.size.x);
+			}
+		} else {
+			const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+			const sys_rows = [
+				["Música de fondo", !a.music_muted ? "ACTIVADA" : "SILENCIADA"],
+				["Modo Pantalla Completa", isFs ? "SÍ" : "NO"],
+				["Dificultad de la CPU (Bot)", `◄  ${a.CPU_DIFFICULTY_NAMES[a.cpu_difficulty]}  ►`],
+				["Visualizar Hitboxes / Debug (F1)", a.debug_boxes ? "ACTIVADO" : "DESACTIVADO"],
+				["Restablecer TODOS los controles y ajustes", "RESTABLECER TODO"],
+				["Guardar y volver", "VOLVER"],
+			];
+			for (let s_idx = 0; s_idx < sys_rows.length; s_idx++) {
+				const ry = box_r.position.y + 22.0 + s_idx * 48.0;
+				const row_r = new Rect2(box_r.position.x + 30.0, ry, box_w - 60.0, 38.0);
+				const is_row_sel = s_idx === a.opt_row;
+
+				if (is_row_sel) {
+					this._drawRect(row_r, Color.fromHex("00e5ff", 0.2), true);
+					this._drawRect(row_r, Color.fromHex("00e5ff"), false, 1.5);
+					this._text("►", ry + 25.0, 18, Color.fromHex("ffd166"), row_r.position.x - 16.0, 20.0);
+				}
+
+				const txt_col = is_row_sel ? Color.WHITE : new Color(0.85, 0.85, 0.9);
+				this._drawString(new Vector2(row_r.position.x + 16.0, ry + 25.0), sys_rows[s_idx][0], "left", 450.0, 15, txt_col);
+
+				const pill_r = new Rect2(row_r.position.x + row_r.size.x - 220.0, ry + 3.0, 205.0, 32.0);
+				const pill_bg = is_row_sel ? Color.fromHex("ffd166", 0.25) : new Color(0, 0, 0, 0.4);
+				const pill_border = is_row_sel ? Color.fromHex("ffd166") : new Color(1, 1, 1, 0.25);
+				this._drawRect(pill_r, pill_bg, true);
+				this._drawRect(pill_r, pill_border, false, 1.0);
+				this._text(sys_rows[s_idx][1], ry + 23.0, 13, is_row_sel ? Color.fromHex("ffd166") : new Color(1, 1, 1, 0.8), pill_r.position.x, pill_r.size.x);
+			}
+		}
+
+		this._text("[W / S / Stick / D-Pad] Navegar     [ENTER / Botón A / Clic] Modificar     [ESC / Botón B] Volver", 608, 14, new Color(1, 1, 1, 0.6));
+
+		if (a.rebind_target != null) {
+			this._drawRect(new Rect2(0, 0, a.W, a.H), new Color(0, 0, 0, 0.75), true);
+			const modal_r = new Rect2((a.W - 560.0) * 0.5, (a.H - 220.0) * 0.5, 560.0, 220.0);
+			this._draw_glass_panel(modal_r, Color.fromHex("ffd166"), new Color(0.08, 0.07, 0.16, 0.96), true);
+			this._text("ASIGNAR NUEVO CONTROL", modal_r.position.y + 45.0, 26, Color.fromHex("ffd166"), modal_r.position.x, modal_r.size.x);
+			const act_label = InputManager.ACTION_LABELS[a.rebind_target.action] || a.rebind_target.action;
+			const target_str = `JUGADOR ${a.rebind_target.player} - ${act_label.toUpperCase()}`;
+			this._text(target_str, modal_r.position.y + 85.0, 18, Color.fromHex("00e5ff"), modal_r.position.x, modal_r.size.x);
+			this._text("Pulsa la nueva tecla o botón del mando...", modal_r.position.y + 130.0, 16, Color.WHITE, modal_r.position.x, modal_r.size.x);
+			this._text("Pulsa [ ESC ] o [ START / SELECT ] para cancelar", modal_r.position.y + 175.0, 13, new Color(1, 1, 1, 0.55), modal_r.position.x, modal_r.size.x);
+		}
+	}
+
+	_draw_pause() {
+		const a = this.app;
+		this._drawRect(new Rect2(0, 0, a.W, a.H), new Color(0.04, 0.03, 0.08, 0.72), true);
+		const card_w = 420.0;
+		const card_h = 350.0;
+		const card_r = new Rect2((a.W - card_w) * 0.5, (a.H - card_h) * 0.5, card_w, card_h);
+		this._draw_glass_panel(card_r, Color.fromHex("00e5ff"), new Color(0.07, 0.06, 0.14, 0.94), true);
+
+		this._text("PAUSA", card_r.position.y + 50.0, 36, Color.fromHex("ffd166"), card_r.position.x, card_r.size.x);
+		this._drawLine(new Vector2(card_r.position.x + 30.0, card_r.position.y + 68.0), new Vector2(card_r.position.x + card_w - 30.0, card_r.position.y + 68.0), Color.fromHex("00e5ff", 0.4), 1.0);
+
+		const opts = ["CONTINUAR COMBATE", "OPCIONES Y CONTROLES", "REINICIAR COMBATE", "SALIR AL MENÚ PRINCIPAL"];
+		for (let i = 0; i < opts.length; i++) {
+			const is_sel = i === a.pause_idx;
+			const btn_r = new Rect2(card_r.position.x + 30.0, card_r.position.y + 90.0 + i * 54.0, card_w - 60.0, 42.0);
+			this._drawRect(btn_r, is_sel ? Color.fromHex("00e5ff", 0.22) : new Color(0, 0, 0, 0.4), true);
+			this._drawRect(btn_r, is_sel ? Color.fromHex("00e5ff") : new Color(1, 1, 1, 0.2), false, is_sel ? 2.0 : 1.0);
+			this._text((is_sel ? "> " : "") + opts[i], btn_r.position.y + 27.0, 16, is_sel ? Color.WHITE : new Color(1, 1, 1, 0.6), btn_r.position.x, btn_r.size.x);
+		}
+
+		this._text("[W / S / Stick / D-Pad] Moverse     [ENTER / Botón A / Clic] Aceptar     [Mando: (+)] Reanudar", card_r.position.y + card_h - 18.0, 12, new Color(1, 1, 1, 0.5), card_r.position.x, card_r.size.x);
+	}
+
+	_draw_fight() {
+		const a = this.app;
+		if (a.duel_3d && a.page === a.Page.FIGHT) {
+			a.duel_3d.render(this.ctx, a.W, a.H, this.dpr);
+			return;
+		}
+
+		a.world_mode = true;
+		this._resetTransform();
+		this._draw_world_stage();
+		this._draw_fighter(a.p2);
+		this._draw_fighter(a.p1);
+		this._draw_ultimates();
+
+		for (const b of a.blast_effects) {
+			const rad = b.t * 8.0;
+			const alpha = clamp(1.0 - b.t / 40.0, 0.0, 1.0);
+			this._drawCircle(b.pos, rad, b.col.withAlpha(alpha * 0.7));
+			this._drawCircle(b.pos, rad * 0.5, new Color(1, 1, 1, alpha));
+		}
+
+		if (a.debug_boxes) {
+			for (const f of [a.p1, a.p2]) {
+				this._drawRect(f.hurtbox(), new Color(0, 1, 0), false, 2.0);
+				if (f.is_active()) this._drawRect(f.atk_rect(), new Color(1, 0, 0, 0.5), true);
+				if (f.grab_active()) this._drawRect(f.grab_rect(), new Color(0, 0.6, 1, 0.5), true);
+			}
+		}
+
+		a.world_mode = false;
+		this._resetTransform();
+
+		this._draw_undertale();
+		this._draw_duel();
+
+		this._draw_smash_hud_panel(a.p1, new Vector2(250.0, a.H - 75.0), true);
+		this._draw_smash_hud_panel(a.p2, new Vector2(a.W - 250.0, a.H - 75.0), false);
+
+		const total_sec = Math.ceil(a.time_left / 60.0);
+		const mins = Math.floor(total_sec / 60);
+		const secs = total_sec % 60;
+		const timer_str = `${mins}:${String(secs).padStart(2, "0")}`;
+		const time_col = total_sec <= 30 ? Color.fromHex("ff4d6d") : Color.fromHex("ffd166");
+		const timer_w = 104.0;
+		const timer_r = new Rect2((a.W - timer_w) * 0.5, 14.0, timer_w, 46.0);
+		this._draw_glass_panel(timer_r, time_col, new Color(0.06, 0.05, 0.12, 0.9), false);
+		this._text(timer_str, 48.0, 30, time_col, timer_r.position.x, timer_r.size.x);
+
+		if (a.p1.char_name.toUpperCase() === "FRAGA" && !a.round_over) {
+			this._stext("FRAGA · MEDIA LUNA: ←  ↓  →", 84, 14, Color.fromHex("ffd166", 0.9));
+		}
+
+		if (a.intro > 0) {
+			this._text(a.intro > 45 ? "READY" : "GO!", 290, 96, Color.fromHex("ffd166"));
+		}
+		if (a.round_over) {
+			this._text("GAME!", 270, 110, Color.fromHex("ff4d6d"));
+			this._text(a.result_text, 360, 48, Color.fromHex("ffd166"));
+			if (a.over_timer > 60) {
+				this._text("Enter / Botón A / Tap: Revancha        Esc / Botón B: Menú", 430, 24, new Color(1, 1, 1, 0.85));
+			}
+		}
+	}
+
+	_draw_smash_hud_panel(f, center, is_p1) {
+		const a = this.app;
+		const box_w = 260.0;
+		const box_h = 86.0;
+		const box_r = new Rect2(center.x - box_w * 0.5, center.y - box_h * 0.5, box_w, box_h);
+
+		const p_col = is_p1 ? Color.fromHex("00e5ff") : Color.fromHex("ff4d6d");
+		this._draw_glass_panel(box_r, p_col, new Color(0.05, 0.04, 0.12, 0.92), true);
+
+		const port_cx = box_r.position.x + (is_p1 ? 34.0 : box_w - 34.0);
+		const port_cy = box_r.position.y + 40.0;
+		this._drawCircle(new Vector2(port_cx, port_cy), 24.0, f.color.withAlpha(0.25));
+		this._drawCircle(new Vector2(port_cx, port_cy), 22.0, new Color(0.08, 0.07, 0.16));
+		this._drawCircle(new Vector2(port_cx, port_cy), 22.0, p_col);
+		let p_label = is_p1 ? "P1" : (a.vs_bot ? "CPU" : "P2");
+		if (NetworkManager.is_online && !is_p1) p_label = "P2";
+		this._drawString(new Vector2(port_cx - 14.0, port_cy + 5.0), p_label, "center", 28.0, 13, Color.BLACK);
+
+		const text_x = box_r.position.x + (is_p1 ? 68.0 : 14.0);
+		const text_w = box_w - 82.0;
+		let name_str = (is_p1 || !a.vs_bot) ? f.char_name : `${f.char_name} (${a.CPU_DIFFICULTY_NAMES[a.cpu_difficulty]})`;
+		if (NetworkManager.is_online && !is_p1) name_str = f.char_name;
+		this._drawString(new Vector2(text_x, box_r.position.y + 17.0), name_str, is_p1 ? "left" : "right", text_w, 14, Color.WHITE);
+
+		const stock_y = box_r.position.y + 22.0;
+		const stock_gap = 14.0;
+		const stock_start_x = is_p1 ? text_x : text_x + text_w - 3.0 * stock_gap;
+		for (let s = 0; s < Fighter.MAX_STOCKS; s++) {
+			const sx = stock_start_x + s * stock_gap;
+			const sc = s < f.stocks ? f.color : new Color(1, 1, 1, 0.15);
+			this._drawCircle(new Vector2(sx + 5.0, stock_y + 6.0), 5.0, sc);
+			if (s < f.stocks) this._drawArc(new Vector2(sx + 5.0, stock_y + 6.0), 5.0, 0.0, TAU, Color.WHITE, 1.0);
+		}
+
+		const ult_bar_r = new Rect2(text_x, box_r.position.y + 36.0, text_w, 6.0);
+		this._drawRect(ult_bar_r, new Color(0, 0, 0, 0.6), true);
+		const ult_frac = clamp(f.ult_charge / 100.0, 0.0, 1.0);
+		const ult_fill_w = text_w * ult_frac;
+		const ult_fill_x = is_p1 ? text_x : text_x + text_w - ult_fill_w;
+		const ult_col = f.ult_ready() ? Color.fromHex("ffd166") : Color.fromHex("00e5ff");
+		this._drawRect(new Rect2(ult_fill_x, box_r.position.y + 36.0, ult_fill_w, 6.0), ult_col, true);
+		this._drawRect(ult_bar_r, new Color(1, 1, 1, 0.3), false, 1.0);
+
+		const pct = f.damage_percent;
+		const pct_str = `${Math.round(pct)}%`;
+		let pct_col = Color.WHITE;
+		if (pct >= 150.0) pct_col = Color.fromHex("ff2a2a");
+		else if (pct >= 100.0) pct_col = Color.fromHex("ff7b00");
+		else if (pct >= 50.0) pct_col = Color.fromHex("ffd166");
+
+		const now = this._nowMs();
+		let shake = new Vector2(0, 0);
+		if (pct >= 100.0) {
+			const st = now * 0.05;
+			shake = new Vector2(Math.sin(st) * 1.5, Math.cos(st * 1.3) * 1.5);
+		}
+
+		const pct_pos_x = text_x + shake.x;
+		const pct_pos_y = box_r.position.y + 74.0 + shake.y;
+		this._drawString(new Vector2(pct_pos_x, pct_pos_y), pct_str, is_p1 ? "left" : "right", text_w - 50.0, 32, pct_col);
+
+		const ult_label_x = is_p1 ? text_x + text_w - 48.0 : text_x;
+		if (f.ult_ready()) {
+			const pulse = 0.5 + 0.5 * Math.sin(now * 0.015);
+			this._drawString(new Vector2(ult_label_x, pct_pos_y - 4.0), "★ULTI★", "center", 48.0, 12, Color.fromHex("ffd166", 0.7 + 0.3 * pulse));
+		} else {
+			this._drawString(new Vector2(ult_label_x, pct_pos_y - 4.0), `U:${Math.floor(f.ult_charge)}%`, "center", 48.0, 10, new Color(1, 1, 1, 0.45));
+		}
+	}
+
+	_get_state_string(state) {
+		switch (state) {
+			case Fighter.St.IDLE: return "idle";
+			case Fighter.St.WALK: return "walk";
+			case Fighter.St.JUMP: return "jump";
+			case Fighter.St.CROUCH: return "crouch";
+			case Fighter.St.PUNCH: return "punch";
+			case Fighter.St.KICK: return "kick";
+			case Fighter.St.SPECIAL: return "special";
+			case Fighter.St.HIT: return "hit";
+			case Fighter.St.KNOCKDOWN: return "knockdown";
+			case Fighter.St.KO: return "ko";
+			case Fighter.St.ULTIMATE: return "punch";
+			case Fighter.St.GRAB: return "grab";
+			case Fighter.St.HOLD: return "hold";
+			case Fighter.St.GRABBED: return "grabbed";
+			case Fighter.St.THROW: return "throw";
+		}
+		return "idle";
+	}
+
+	_sprite_candidates(f) {
+		const s = this._get_state_string(f.state);
+		const out = [];
+		if (f.state === Fighter.St.WALK) {
+			const walk_phase = Math.abs(f.anim) % TAU;
+			if (walk_phase < PI) {
+				out.push("walking_1", "walking_2");
+			} else {
+				out.push("walking_2", "walking_1");
+			}
+			out.push("walk");
+		}
+		if (f.is_attack_state()) {
+			out.push(`${s}_${f.stance}`);
+		} else if (f.state === Fighter.St.SPECIAL) {
+			out.push("special", "punch");
+			if (f.stance.startsWith("air_")) {
+				out.push(`${s}_air`);
+				if (f.stance === "air_up") out.push(`${s}_up`);
+				else if (f.stance === "air_down") out.push(`${s}_down`);
+			} else if (f.stance === "crouch") out.push(`${s}_down`);
+			else if (f.stance === "down") out.push(`${s}_crouch`);
+			else if (f.stance === "side") out.push(`${s}_stand`);
+			else if (f.stance === "stand") out.push(`${s}_side`);
+		}
+		out.push(s);
+		if (s === "crouch") out.push("crocuch");
+		if (f.state === Fighter.St.GRAB || f.state === Fighter.St.HOLD || f.state === Fighter.St.THROW) {
+			out.push("punch");
+		} else if (f.state === Fighter.St.GRABBED) {
+			out.push("hit");
+		}
+		return out;
+	}
+
+	_draw_fighter(f) {
+		if (f.state === Fighter.St.ULTIMATE) return;
+		let c = f.color;
+		const fx = f.x;
+		const fy = f.y;
+		const d = f.facing;
+		const fall = f.fall_amount();
+		const label_y = fy - 130.0 + fall * 85.0;
+		const now = this._nowMs();
+
+		if (f.on_ground) {
+			this._drawLine(new Vector2(fx - 24, fy + 4), new Vector2(fx + 24, fy + 4), new Color(0, 0, 0, 0.4), 6.0, true);
+		}
+
+		if (f.invulnerable_timer > 0) {
+			if (f.has_armor()) {
+				this._drawArc(new Vector2(fx, fy - 55.0), 50.0, 0.0, TAU, Color.fromHex("ff8c42", 0.85), 3.0);
+			}
+			const pulse = 0.5 + 0.5 * Math.sin(now * 0.02);
+			this._drawCircle(new Vector2(fx, fy - 55.0), 55.0, Color.fromHex("00e5ff", 0.3 * pulse));
+			this._drawArc(new Vector2(fx, fy - 55.0), 52.0, 0.0, TAU, Color.fromHex("00e5ff", 0.7 * pulse), 2.5);
+		}
+
+		if (f.charging) {
+			const cf = clamp(f.kick_charge_time / f.max_kick_charge, 0.0, 1.0);
+			const cpulse = 0.5 + 0.5 * Math.sin(now * 0.03);
+			this._drawCircle(new Vector2(fx, fy - 55.0), 40.0 + 30.0 * cf, Color.fromHex("ff8c42", 0.12 + 0.3 * cf * cpulse));
+			const bar_r = new Rect2(fx - 30.0, fy - 152.0, 60.0, 7.0);
+			this._drawRect(bar_r, new Color(0, 0, 0, 0.7), true);
+			this._drawRect(new Rect2(bar_r.position.x, bar_r.position.y, bar_r.size.x * cf, bar_r.size.y), Color.fromHex("ffd166").lerp(Color.fromHex("ff2a2a"), cf), true);
+			this._drawRect(bar_r, Color.WHITE, false, 1.0);
+		}
+
+		const is_hit = f.state === Fighter.St.HIT || f.stun > 0;
+		const char_file = f.char_name.toLowerCase();
+		let tex = null;
+		if (f.state !== Fighter.St.KNOCKDOWN) {
+			for (const cand of this._sprite_candidates(f)) {
+				tex = this.app._get_sprite(`res://sprites/${char_file}/${char_file}_${cand}.png`);
+				if (tex) break;
+			}
+		}
+		let procedural = false;
+		if (!tex) {
+			tex = this.app._get_sprite(`res://sprites/${char_file}/${char_file}_idle.png`);
+			procedural = true;
+		}
+
+		if (tex) {
+			let h = 120.0;
+			if (f.char_name.toUpperCase() === "ALBA" && f.crouching()) {
+				h = 60.0;
+			} else if (!procedural && f.state === Fighter.St.CROUCH) {
+				const idle_tex = this.app._get_sprite(`res://sprites/${char_file}/${char_file}_idle.png`);
+				if (idle_tex) h = 120.0 * tex.naturalHeight / idle_tex.naturalHeight;
+			}
+
+			const w = tex.naturalWidth * (h / tex.naturalHeight);
+			let rot = 0.0;
+			let squash = 1.0;
+			let offset_x = 0.0;
+			if (procedural) {
+				if (fall > 0.0) {
+					rot = -d * (PI * 0.5) * fall;
+				} else {
+					if (f.crouching()) {
+						squash = f.char_name.toUpperCase() === "ALBA" ? 0.5 : 0.65;
+					}
+					if (f.is_attack_state()) {
+						const e = f.atk_extension();
+						if (f.stance === "up" || f.stance === "air_up" || f.stance === "down" || f.stance === "crouch" || f.stance === "air_down") {
+							rot = 0.0;
+							offset_x = 0.0;
+						} else {
+							rot = d * 0.18 * e;
+							offset_x = d * 14.0 * e;
+						}
+					} else if (f.state === Fighter.St.GRAB || f.state === Fighter.St.HOLD || f.state === Fighter.St.THROW) {
+						rot = d * 0.1;
+						offset_x = d * 10.0;
+					}
+				}
+			}
+
+			let origin = new Vector2(fx + offset_x, fy);
+			let rect = new Rect2(-w * 0.5, -h, w, h);
+			if (procedural && fall > 0.0) {
+				origin = new Vector2(fx, fy - lerp(h * 0.5, w * 0.5, fall));
+				rect = new Rect2(-w * 0.5, -h * 0.5, w, h);
+			}
+			this._applyTransform(origin, rot, new Vector2(d, squash));
+			const mod_color = is_hit ? new Color(1.0, 0.35, 0.35, 1.0) : Color.WHITE;
+			this._drawTextureRect(tex, rect, mod_color);
+			this._resetTransform();
+
+			this._text(f.label, label_y, 16, c, fx - 30, 60);
+			return;
+		}
+
+		// Procedural stick-figure fallback
+		if (is_hit) c = new Color(1.0, 0.25, 0.25);
+		const lw = 6.0;
+		if (fall > 0.5 && f.on_ground) {
+			this._drawCircle(new Vector2(fx - d * 58, fy - 13), 13, c);
+			this._drawLine(new Vector2(fx - d * 44, fy - 10), new Vector2(fx - d * 6, fy - 10), c, lw, true);
+			this._drawLine(new Vector2(fx - d * 6, fy - 10), new Vector2(fx + d * 30, fy - 4), c, lw, true);
+			this._drawLine(new Vector2(fx - d * 6, fy - 10), new Vector2(fx + d * 26, fy - 16), c, lw, true);
+			this._drawLine(new Vector2(fx - d * 38, fy - 10), new Vector2(fx - d * 18, fy - 24), c, lw, true);
+			this._drawLine(new Vector2(fx - d * 38, fy - 10), new Vector2(fx - d * 24, fy - 2), c, lw, true);
+			return;
+		}
+
+		let lean = 0.0;
+		if (f.state === Fighter.St.HIT || f.state === Fighter.St.KO || f.state === Fighter.St.KNOCKDOWN) {
+			lean = -d * 9.0;
+		}
+
+		const crouch_drop = (f.char_name.toUpperCase() === "ALBA" && f.crouching()) ? 55.0 : (f.crouching() ? 40.0 : 0.0);
+		const head = new Vector2(fx + lean, fy - 98 + crouch_drop);
+		const sh = new Vector2(fx + lean * 0.8, fy - 78 + crouch_drop);
+		const hip = new Vector2(fx, fy - 46 + crouch_drop * 0.5);
+		let foot_f = new Vector2(fx + d * 14, fy);
+		let foot_b = new Vector2(fx - d * 14, fy);
+		let hand_f = new Vector2(fx + d * 26, fy - 80 + crouch_drop);
+		let hand_b = new Vector2(fx + d * 14, fy - 66 + crouch_drop);
+
+		if (f.state === Fighter.St.WALK) {
+			const s = Math.sin(f.anim);
+			foot_f = new Vector2(fx + d * 14 + s * 16, fy - Math.max(0.0, s) * 8);
+			foot_b = new Vector2(fx - d * 14 - s * 16, fy - Math.max(0.0, -s) * 8);
+		} else if (f.state === Fighter.St.JUMP) {
+			foot_f = new Vector2(fx + d * 18, fy - 6);
+			foot_b = new Vector2(fx - d * 12, fy - 14);
+		} else if (f.state === Fighter.St.PUNCH) {
+			const dt = f.data();
+			const e = f.atk_extension();
+			if (f.stance === "up" || f.stance === "air_up") {
+				hand_f = new Vector2(fx, fy + Number(dt.hy ?? -90.0) + Number(dt.hh ?? 26.0) * 0.5);
+			} else if (f.stance === "down" || f.stance === "crouch" || f.stance === "air_down") {
+				hand_f = new Vector2(fx, fy + Number(dt.hy ?? -34.0) + Number(dt.hh ?? 24.0) * 0.5);
+			} else {
+				hand_f = new Vector2(fx + d * lerp(18.0, Number(dt.reach ?? 60.0), e), fy + Number(dt.hy ?? -90.0) + Number(dt.hh ?? 26.0) * 0.5);
+			}
+		} else if (f.state === Fighter.St.KICK) {
+			const dk = f.data();
+			const e2 = f.atk_extension();
+			if (f.stance === "up" || f.stance === "air_up") {
+				foot_f = new Vector2(fx, fy + Number(dk.hy ?? -60.0) + Number(dk.hh ?? 28.0) * 0.5);
+			} else if (f.stance === "down" || f.stance === "crouch" || f.stance === "air_down") {
+				foot_f = new Vector2(fx, fy + Number(dk.hy ?? -22.0) + Number(dk.hh ?? 22.0) * 0.5);
+			} else {
+				foot_f = new Vector2(fx + d * lerp(26.0, Number(dk.reach ?? 80.0), e2), fy + Number(dk.hy ?? -60.0) + Number(dk.hh ?? 28.0) * 0.5);
+			}
+			foot_b = new Vector2(fx - d * 12, fy - (f.stance.startsWith("air") ? 14.0 : 0.0));
+		} else if (f.state === Fighter.St.HIT) {
+			hand_f = new Vector2(fx - d * 14, fy - 62);
+			hand_b = new Vector2(fx - d * 24, fy - 74);
+		}
+
+		this._drawLine(hip, sh, c, lw, true);
+		this._drawLine(hip, foot_b, c, lw, true);
+		this._drawLine(hip, foot_f, c, lw, true);
+		this._drawLine(sh, hand_b, c, lw, true);
+		this._drawLine(sh, hand_f, c, lw, true);
+		this._drawCircle(hand_f, 4.5, c);
+		this._drawCircle(hand_b, 4.5, c);
+		this._drawCircle(head, 13, c);
+		this._drawCircle(head.add(new Vector2(d * 6, -2)), 2.5, Color.BLACK);
+
+		this._text(f.label, label_y, 16, c, fx - 30, 60);
+	}
+
+	_draw_undertale() {
+		const a = this.app;
+		const u = a.undertale;
+		if (!u || Object.keys(u).length === 0) return;
+
+		const cfg = u.cfg;
+		const owner = u.owner;
+		const victim = u.victim;
+		const box = u.box;
+		const t = u.t;
+		const cast = cfg.cast | 0;
+
+		if (t < cast) {
+			const k = t / cast;
+			this._drawRect(new Rect2(0, 0, a.W, a.H), new Color(0, 0, 0, k), true);
+			this._text(cfg.title, 230.0, 48, Color.fromHex("ff4d6d", 1.0 - k * 0.3));
+			return;
+		}
+
+		const pt = t - cast;
+		const grow = clamp(pt / 20.0, 0.0, 1.0);
+		this._drawRect(new Rect2(0, 0, a.W, a.H), Color.BLACK, true);
+
+		const cur = new Rect2(
+			box.position.x + box.size.x * 0.5 * (1.0 - grow),
+			box.position.y + box.size.y * 0.5 * (1.0 - grow),
+			box.size.x * grow,
+			box.size.y * grow
+		);
+
+		if (grow >= 1.0) {
+			for (const p of u.projs) {
+				if (p.warn > 0) {
+					const pos = p.pos;
+					const sz = p.size;
+					let lane;
+					if (Math.abs(p.vel.x) < 0.01) {
+						lane = new Rect2(pos.x - sz.x * 0.5, box.position.y, sz.x, box.size.y);
+					} else {
+						lane = new Rect2(box.position.x, pos.y - sz.y * 0.5, box.size.x, sz.y);
+					}
+					const blink = 0.15 + 0.15 * (Math.floor(p.warn / 4) % 2 === 0 ? 1.0 : 0.0);
+					this._drawRect(lane, new Color(1, 0.1, 0.1, blink), true);
+				}
+			}
+
+			const tex = a._get_sprite(cfg.proj_sprite);
+			for (const p of u.projs) {
+				if (p.warn > 0) continue;
+				const tsz = p.tsz;
+				const col = new Color(1, 1, 1, p.hit ? 0.35 : 1.0);
+				this._applyTransform(p.pos, p.rot, new Vector2(1, 1));
+				if (tex) {
+					this._drawTextureRect(tex, new Rect2(-tsz.x * 0.5, -tsz.y * 0.5, tsz.x, tsz.y), col);
+				} else {
+					this._drawRect(new Rect2(-tsz.x * 0.5, -tsz.y * 0.5, tsz.x, tsz.y), new Color(1, 1, 1, col.a), true);
+				}
+				this._resetTransform();
+			}
+
+			this._drawRect(new Rect2(0, 0, a.W, box.position.y), Color.BLACK, true);
+			this._drawRect(new Rect2(0, box.end.y, a.W, a.H - box.end.y), Color.BLACK, true);
+			this._drawRect(new Rect2(0, box.position.y, box.position.x, box.size.y), Color.BLACK, true);
+			this._drawRect(new Rect2(box.end.x, box.position.y, a.W - box.end.x, box.size.y), Color.BLACK, true);
+		}
+
+		this._drawRect(cur, Color.WHITE, false, 4.0);
+
+		const cn = owner.char_name.toLowerCase();
+		const boss_path = cfg.boss_sprite || (cn === "dedin" ? "res://sprites/dedin/dedin_ultimate.png" : `res://sprites/${cn}/${cn}_idle.png`);
+		let otex = a._get_sprite(boss_path);
+		if (!otex) otex = a._get_sprite(`res://sprites/${cn}/${cn}_idle.png`);
+		if (otex) {
+			const oh = 125.0;
+			const ow = otex.naturalWidth * oh / otex.naturalHeight;
+			const bx = a.W * 0.5 - ow * 0.5;
+			const by = box.position.y - 14.0 - oh;
+			this._drawTextureRect(otex, new Rect2(bx, by, ow, oh));
+			this._drawRect(new Rect2(bx, by, ow, oh), Color.fromHex("ffd166", 0.6), false, 2.0);
+		}
+
+		if (grow < 1.0) return;
+
+		const s = u.soul;
+		const heart = (u.flash > 0 && Math.floor(u.flash / 3) % 2 === 0) ? Color.WHITE : Color.fromHex("ff1a1a");
+		this._drawCircle(s.add(new Vector2(-4.5, -2.0)), 5.0, heart);
+		this._drawCircle(s.add(new Vector2(4.5, -2.0)), 5.0, heart);
+		this._drawPolygon([s.add(new Vector2(-9.0, 0.0)), s.add(new Vector2(9.0, 0.0)), s.add(new Vector2(0.0, 10.0))], heart);
+
+		const left_s = Math.ceil((cfg.duration - pt) / 60.0);
+		this._text(`${victim.label}   ${Math.floor(victim.damage_percent)}%     (+${Math.floor(cfg.hit_damage ?? 10.0)}% por cada golpe)     ${Math.max(left_s, 0)}s`,
+			box.end.y + 30.0, 18, Color.fromHex("ffd166"));
+	}
+
+	_draw_trans_flag(pos, sc, t, phase, dir) {
+		const fw = 75.0 * sc;
+		const fh = 48.0 * sc;
+		const stripe_h = fh / 5.0;
+		const trans_colors = [
+			Color.fromHex("5bcefa"), Color.fromHex("f5a9b8"), Color.fromHex("ffffff"), Color.fromHex("f5a9b8"), Color.fromHex("5bcefa"),
+		];
+		const pole_top = new Vector2(pos.x, pos.y - 6.0 * sc);
+		const pole_bot = new Vector2(pos.x, pos.y + fh + 20.0 * sc);
+		this._drawLine(pole_top, pole_bot, Color.fromHex("e0e0e0"), 3.0 * sc);
+		this._drawCircle(pole_top, 4.0 * sc, Color.fromHex("ffd166"));
+
+		const segments = 6;
+		const seg_w = fw / segments;
+		for (let s = 0; s < 5; s++) {
+			const c = trans_colors[s];
+			const sy = pos.y + s * stripe_h;
+			for (let seg = 0; seg < segments; seg++) {
+				const x1 = pos.x + seg * seg_w * dir;
+				const x2 = pos.x + (seg + 1) * seg_w * dir;
+				const wave1 = Math.sin(t * 0.25 + seg * 0.6 + phase) * 5.0 * sc;
+				const wave2 = Math.sin(t * 0.25 + (seg + 1) * 0.6 + phase) * 5.0 * sc;
+				this._drawPolygon([
+					new Vector2(x1, sy + wave1),
+					new Vector2(x2, sy + wave2),
+					new Vector2(x2, sy + stripe_h + wave2),
+					new Vector2(x1, sy + stripe_h + wave1),
+				], c);
+			}
+		}
+	}
+
+	_draw_speech_balloon(pos, text, sc, rot, dir) {
+		const bw = (text === "LUCAS" ? 110.0 : (text.length > 8 ? 160.0 : 140.0)) * sc;
+		const bh = 36.0 * sc;
+		const r = new Rect2(-bw * 0.5, -bh * 0.5, bw, bh);
+
+		this._applyTransform(pos, rot, new Vector2(1, 1));
+		const shadow_r = r.grow(2.0);
+		shadow_r.position.x += 3.0;
+		shadow_r.position.y += 3.0;
+		this._drawRect(shadow_r, new Color(0, 0, 0, 0.4), true);
+
+		this._drawRect(r, Color.WHITE, true);
+		const border_col = text === "LUCAS"
+			? Color.fromHex("5bcefa")
+			: ((text.includes("SECADORA") || text.includes("DESIERTO") || text.includes("CALOR"))
+				? Color.fromHex("ffd166")
+				: Color.fromHex("f5a9b8"));
+		this._drawRect(r, Color.BLACK, false, 2.5 * sc);
+		this._drawRect(r.grow(-2.0), border_col, false, 1.5 * sc);
+
+		this._drawPolygon([
+			new Vector2(-10.0 * dir * sc, bh * 0.5 - 1.0),
+			new Vector2(10.0 * dir * sc, bh * 0.5 - 1.0),
+			new Vector2(-22.0 * dir * sc, bh * 0.5 + 14.0 * sc),
+		], Color.WHITE);
+		this._drawPolyline([
+			new Vector2(-10.0 * dir * sc, bh * 0.5),
+			new Vector2(-22.0 * dir * sc, bh * 0.5 + 14.0 * sc),
+			new Vector2(10.0 * dir * sc, bh * 0.5),
+		], Color.BLACK, 2.0 * sc);
+
+		const font_size = Math.round((text.length > 10 ? 14.0 : 17.0) * sc);
+		this._drawString(new Vector2(-bw * 0.5, 6.0 * sc), text, "center", bw, font_size, Color.BLACK);
+		this._resetTransform();
+	}
+
+	_draw_trans_beam(ox, dir, reach, beam_t, u) {
+		const a = this.app;
+		const owner = u.owner;
+		const oy = Number(u.origin_y ?? owner.y);
+		const beam_origin = new Vector2(ox + dir * 30.0, oy - 62.0);
+		const cn = owner.char_name.toLowerCase();
+
+		const col_blue = Color.fromHex("5bcefa");
+		const col_pink = Color.fromHex("f5a9b8");
+		const col_white = Color.fromHex("ffffff");
+		const trans_cols = [col_blue, col_pink, col_white, col_pink, col_blue];
+
+		let rtex_fire = a._get_sprite(`res://sprites/${cn}/${cn}_punch.png`);
+		if (!rtex_fire) rtex_fire = a._get_sprite(`res://sprites/${cn}/${cn}_idle.png`);
+
+		this._drawCircle(new Vector2(ox, oy - 60.0), 60.0, col_blue.withAlpha(0.35));
+		this._drawCircle(new Vector2(ox, oy - 60.0), 42.0, col_pink.withAlpha(0.45));
+
+		if (rtex_fire) {
+			const rh = 125.0;
+			const rw = rtex_fire.naturalWidth * rh / rtex_fire.naturalHeight;
+			this._applyTransform(new Vector2(ox, oy), 0.0, new Vector2(dir, 1.0));
+			this._drawTextureRect(rtex_fire, new Rect2(-rw * 0.5, -rh, rw, rh));
+			this._resetTransform();
+		} else {
+			this._drawCircle(new Vector2(ox, oy - 70.0), 14.0, col_blue);
+			this._drawLine(new Vector2(ox, oy - 56.0), new Vector2(ox, oy - 20.0), col_blue, 6.0, true);
+		}
+
+		const full_thick = 62.0 + Math.sin(beam_t * 0.6) * 10.0;
+		const band_h = full_thick / 5.0;
+		const target_x = beam_origin.x + dir * reach;
+
+		const glow_poly = [
+			new Vector2(beam_origin.x, beam_origin.y - full_thick * 0.8),
+			new Vector2(target_x, beam_origin.y - full_thick * 0.95),
+			new Vector2(target_x, beam_origin.y + full_thick * 0.95),
+			new Vector2(beam_origin.x, beam_origin.y + full_thick * 0.8),
+		];
+		this._drawPolygon(glow_poly, col_blue.withAlpha(0.3));
+		this._drawPolygon(glow_poly, col_pink.withAlpha(0.25));
+
+		const segments = 8;
+		const seg_w = reach / segments;
+		for (let b = 0; b < 5; b++) {
+			const c = trans_cols[b];
+			const y_top_base = beam_origin.y - full_thick * 0.5 + b * band_h;
+			for (let s = 0; s < segments; s++) {
+				const x1 = beam_origin.x + s * seg_w * dir;
+				const x2 = beam_origin.x + (s + 1) * seg_w * dir;
+				const w1 = Math.sin(beam_t * 0.5 + s * 0.7) * 4.0;
+				const w2 = Math.sin(beam_t * 0.5 + (s + 1) * 0.7) * 4.0;
+				this._drawPolygon([
+					new Vector2(x1, y_top_base + w1),
+					new Vector2(x2, y_top_base + w2),
+					new Vector2(x2, y_top_base + band_h + w2),
+					new Vector2(x1, y_top_base + band_h + w1),
+				], c);
+			}
+		}
+
+		this._drawLine(beam_origin, new Vector2(target_x, beam_origin.y), Color.WHITE, band_h * 1.3, true);
+		this._drawCircle(beam_origin, 30.0 + Math.sin(beam_t * 0.8) * 5.0, col_blue.withAlpha(0.65));
+		this._drawCircle(beam_origin, 20.0, col_pink.withAlpha(0.85));
+		this._drawCircle(beam_origin, 11.0, Color.WHITE);
+
+		const tip = new Vector2(target_x, beam_origin.y);
+		this._drawCircle(tip, 34.0 + Math.cos(beam_t * 0.8) * 8.0, col_pink.withAlpha(0.65));
+		this._drawCircle(tip, 22.0, col_blue.withAlpha(0.75));
+		this._drawCircle(tip, 12.0, Color.WHITE);
+
+		for (let i = 0; i < 4; i++) {
+			const start_p = beam_origin.add(new Vector2(dir * (i * 35.0), Math.sin(beam_t * 0.4 + i) * 12.0));
+			const mid_p = start_p.add(new Vector2(dir * 18.0, ((i % 2) * 2 - 1) * 18.0));
+			const end_p = start_p.add(new Vector2(dir * 35.0, -((i % 2) * 2 - 1) * 10.0));
+			const bolt_col = i % 2 === 0 ? col_pink : col_blue;
+			this._drawPolyline([start_p, mid_p, end_p], bolt_col, 2.5);
+		}
+
+		for (const flag of u.flags || []) {
+			const fx = beam_origin.x + dir * Number(flag.dist);
+			const fy = oy - Number(flag.yj);
+			this._draw_trans_flag(new Vector2(fx, fy), Number(flag.sc), beam_t, Number(flag.ph), dir);
+		}
+
+		for (const balloon of u.balloons || []) {
+			const bx = beam_origin.x + dir * Number(balloon.dist);
+			const by = oy - Number(balloon.yj) - Math.sin(beam_t * 0.3 + Number(balloon.ph)) * 6.0;
+			this._draw_speech_balloon(new Vector2(bx, by), balloon.word, Number(balloon.sc), Number(balloon.rot), dir);
+		}
+	}
+
+	_draw_ultimates() {
+		const a = this.app;
+		for (const u of a.ultimates_live) {
+			const cfg = u.cfg;
+			const owner = u.owner;
+			const t = u.t;
+			const cast = cfg.cast | 0;
+			const kind = u.kind || "stampede";
+			const d = u.dir;
+			const front = Number(u.front ?? 0.0);
+
+			if (kind === "fraga_hadouken") {
+				const hp = new Vector2(Number(u.x), Number(u.y));
+				const htex = a._get_sprite("res://sprites/fraga/hadouken.png");
+				if (htex) {
+					const hh = Number(cfg.sprite_h ?? 64.0);
+					const hw = htex.naturalWidth * hh / htex.naturalHeight;
+					this._applyTransform(hp, 0.0, new Vector2(d, 1.0));
+					this._drawTextureRect(htex, new Rect2(-hw * 0.5, -hh * 0.5, hw, hh));
+					this._resetTransform();
+				} else {
+					const pulse = 0.85 + 0.15 * Math.sin(t * 0.35);
+					const rr = Number(cfg.radius ?? 18.0) * pulse;
+					this._drawCircle(hp, rr * 1.65, Color.fromHex("e63946", 0.16));
+					this._drawCircle(hp, rr * 1.25, Color.fromHex("ff7b00", 0.32));
+					this._drawCircle(hp, rr, Color.fromHex("ffd166", 0.82));
+					this._drawCircle(hp, rr * 0.58, Color.WHITE);
+					this._drawArc(hp, rr * 1.35, -PI * 0.75, PI * 0.75, Color.fromHex("e63946"), 3.0);
+				}
+				continue;
+			}
+
+			if (t < cast) {
+				const k = t / cast;
+				if (kind === "desert_dryer") {
+					this._drawCircle(new Vector2(u.home, 600.0 - 60.0), 30.0 + 100.0 * k, Color.fromHex("ff8c42", 0.45 * (1.0 - k)));
+					this._drawCircle(new Vector2(u.home, 600.0 - 60.0), 20.0 + 70.0 * k, Color.fromHex("ffd166", 0.55 * (1.0 - k)));
+					this._drawCircle(new Vector2(u.home, 600.0 - 60.0), 10.0 + 45.0 * k, Color.fromHex("ffffff", 0.8 * (1.0 - k)));
+					const pcn = owner.char_name.toLowerCase();
+					const ptex = a._get_sprite(`res://sprites/${pcn}/${pcn}_idle.png`);
+					if (ptex) {
+						const ph = 125.0;
+						const pw = ptex.naturalWidth * ph / ptex.naturalHeight;
+						this._applyTransform(new Vector2(owner.x, owner.y), 0.0, new Vector2(d, 1.0));
+						this._drawTextureRect(ptex, new Rect2(-pw * 0.5, -ph, pw, ph));
+						this._resetTransform();
+					}
+					this._stext(cfg.title, 230, 52, Color.fromHex("ffd166", 1.0 - k * 0.3));
+					this._stext("¡BIENVENIDOS AL DESIERTO ARDIENTE!", 275, 18, Color.fromHex("ff8c42", 1.0 - k * 0.4));
+				} else if (kind === "trans_beam") {
+					const ox = Number(u.origin_x);
+					const oy = Number(u.origin_y ?? owner.y);
+					const beam_origin = new Vector2(ox + d * 30.0, oy - 62.0);
+					this._drawCircle(beam_origin, 45.0 * (1.0 - k * 0.5), Color.fromHex("5bcefa", 0.4 * k));
+					this._drawCircle(beam_origin, 30.0 * (1.0 - k * 0.5), Color.fromHex("f5a9b8", 0.55 * k));
+					this._drawCircle(beam_origin, 15.0 * (1.0 - k * 0.5), Color.fromHex("ffffff", 0.85 * k));
+					const ring_r = 60.0 * (1.0 - ((t * 0.1) % 1.0));
+					this._drawArc(beam_origin, ring_r, 0.0, TAU, Color.fromHex("5bcefa"), 2.5);
+					this._drawArc(beam_origin, ring_r * 0.7, 0.0, TAU, Color.fromHex("f5a9b8"), 2.5);
+
+					const cn = owner.char_name.toLowerCase();
+					let rtex = a._get_sprite(`res://sprites/${cn}/${cn}_punch.png`);
+					if (!rtex) rtex = a._get_sprite(`res://sprites/${cn}/${cn}_idle.png`);
+					if (rtex) {
+						const rh = 125.0;
+						const rw = rtex.naturalWidth * rh / rtex.naturalHeight;
+						this._applyTransform(new Vector2(ox, oy), 0.0, new Vector2(d, 1.0));
+						this._drawTextureRect(rtex, new Rect2(-rw * 0.5, -rh, rw, rh));
+						this._resetTransform();
+					} else {
+						this._drawCircle(new Vector2(ox, oy - 70.0), 14.0, Color.fromHex("5bcefa"));
+						this._drawLine(new Vector2(ox, oy - 56.0), new Vector2(ox, oy - 20.0), Color.fromHex("5bcefa"), 6.0, true);
+					}
+					this._stext(cfg.title, 230, 48, Color.fromHex("5bcefa", 1.0 - k * 0.3));
+					this._stext("¡RAYO A QUEMARROPA!", 275, 18, Color.fromHex("f5a9b8", 1.0 - k * 0.4));
+				} else if (kind === "duel_1v1") {
+					this._drawRect(new Rect2(0, 0, a.W, a.H), new Color(0, 0, 0, k * 0.85), true);
+					this._stext(cfg.title, 220, 72, Color.fromHex("ff4d6d", k));
+					this._stext("¡PUJU LLAMA AL DUELO FINAL!", 300, 28, Color.fromHex("ffd166", k * 0.9));
+				} else {
+					this._drawCircle(new Vector2(u.home, 600.0 - 55.0), 30.0 + 60.0 * k, new Color(1, 1, 1, 0.5 * (1.0 - k)));
+					this._stext(cfg.title, 240, 64, new Color(1.0, 0.82, 0.4, 1.0 - k * 0.5));
+				}
+				continue;
+			}
+
+			if (kind === "desert_dryer") {
+				continue;
+			} else if (kind === "trans_beam") {
+				this._draw_trans_beam(Number(u.origin_x), d, Number(u.reach), t - cast, u);
+			} else {
+				const cow_h = cfg.cow_h;
+				const cow_tex = a._get_sprite(cfg.sprite);
+
+				if (cfg.rider) {
+					const cn = owner.char_name.toLowerCase();
+					const rtex = a._get_sprite(`res://sprites/${cn}/${cn}_idle.png`);
+					if (rtex) {
+						const rh = 120.0;
+						const rw = rtex.naturalWidth * rh / rtex.naturalHeight;
+						const bob = -Math.abs(Math.sin(t * 0.45)) * 8.0;
+						this._applyTransform(new Vector2(front - d * 60.0, 600.0 - cow_h * 0.75 + bob), 0.0, new Vector2(d, 1.0));
+						this._drawTextureRect(rtex, new Rect2(-rw * 0.5, -rh, rw, rh));
+						this._resetTransform();
+					}
+				}
+
+				for (const c of u.cows) {
+					const cx = front - d * Number(c.off);
+					const cy = 600.0 + Number(c.yj) - Math.abs(Math.sin(t * 0.45 + Number(c.ph))) * 8.0;
+					const h = cow_h * Number(c.sc);
+					if (cow_tex) {
+						const w = cow_tex.naturalWidth * h / cow_tex.naturalHeight;
+						this._applyTransform(new Vector2(cx, cy), 0.0, new Vector2(d, 1.0));
+						this._drawTextureRect(cow_tex, new Rect2(-w * 0.5, -h, w, h));
+						this._resetTransform();
+					} else {
+						this._drawRect(new Rect2(cx - 40.0, cy - h, 80.0, h), Color.fromHex("8d5a3b"), true);
+					}
+				}
+			}
+		}
+	}
+
+	_draw_duel() {
+		const a = this.app;
+		const d = a.duel;
+		if (!d || Object.keys(d).length === 0 || a.duel_3d != null) return;
+		const cfg = d.cfg;
+		const t = d.t;
+		const cast = cfg.cast | 0;
+		if (t < cast) {
+			const k = t / cast;
+			this._drawRect(new Rect2(0, 0, a.W, a.H), new Color(0, 0, 0, k * 0.85), true);
+			this._text(cfg.title, 220, 72, Color.fromHex("ff4d6d", k));
+			this._text("¡PUJU LLAMA AL DUELO FINAL!", 300, 28, Color.fromHex("ffd166", k * 0.9));
+		}
+	}
+}

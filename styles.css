@@ -1,0 +1,261 @@
+* {
+	box-sizing: border-box;
+	-webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+	margin: 0;
+	padding: 0;
+	width: 100%;
+	height: 100%;
+	overflow: hidden;
+	background-color: #0e0c18;
+	color: #ffffff;
+	font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+	user-select: none;
+	-webkit-user-select: none;
+	touch-action: none;
+}
+
+#app {
+	position: fixed;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background: #0e0c18;
+	padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+#stage {
+	position: relative;
+	width: 100%;
+	height: 100%;
+	max-width: 100%;
+	max-height: 100%;
+	aspect-ratio: 16 / 9;
+	overflow: hidden;
+	background: #0e0c18;
+}
+
+@supports (aspect-ratio: 16 / 9) {
+	#stage {
+		width: min(100vw, calc(100vh * 16 / 9));
+		height: min(100vh, calc(100vw * 9 / 16));
+	}
+}
+
+#gl-canvas,
+#game-canvas,
+#touch-canvas {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	display: block;
+	touch-action: none;
+}
+
+#gl-canvas {
+	display: none;
+	z-index: 1;
+}
+
+#game-canvas {
+	z-index: 2;
+}
+
+#touch-canvas {
+	z-index: 3;
+	pointer-events: none;
+}
+
+#ui-root {
+	position: absolute;
+	inset: 0;
+	z-index: 10;
+	pointer-events: none;
+}
+
+.net-overlay {
+	position: absolute;
+	inset: 0;
+	background: rgba(0, 0, 0, 0.85);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 16px;
+	pointer-events: auto;
+}
+
+.net-panel {
+	position: relative;
+	width: min(650px, 95vw);
+	max-height: min(480px, 92vh);
+	background: #141224;
+	border: 2px solid #3c4a70;
+	border-radius: 10px;
+	padding: 28px 32px 46px;
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	overflow-y: auto;
+	box-shadow: 0 18px 48px rgba(0, 0, 0, 0.7);
+}
+
+.net-close {
+	position: absolute;
+	top: 8px;
+	right: 10px;
+	width: 36px;
+	height: 36px;
+	border: none;
+	background: transparent;
+	color: #ff6666;
+	font-size: 20px;
+	font-weight: 700;
+	cursor: pointer;
+	border-radius: 6px;
+}
+
+.net-close:hover {
+	background: rgba(255, 102, 102, 0.15);
+}
+
+.net-title {
+	text-align: center;
+	font-size: 20px;
+	font-weight: 700;
+	letter-spacing: 0.5px;
+	color: #ffd166;
+	margin: 4px 0 8px;
+}
+
+.net-label {
+	font-size: 14px;
+	color: #d8ddf0;
+}
+
+.net-btn {
+	width: 100%;
+	min-height: 44px;
+	padding: 10px 16px;
+	border: 1.5px solid #4d5d8c;
+	border-radius: 6px;
+	background: #1e223d;
+	color: #ffffff;
+	font-size: 15px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.net-btn:hover:not(:disabled) {
+	background: #2b3259;
+	border-color: #00e5ff;
+}
+
+.net-btn:disabled {
+	opacity: 0.55;
+	cursor: not-allowed;
+}
+
+.net-btn-primary {
+	min-height: 58px;
+	background: #1b3a4b;
+	border-color: #00e5ff;
+}
+
+.net-input {
+	width: 100%;
+	min-height: 40px;
+	padding: 8px 12px;
+	border: 1.5px solid #4d5d8c;
+	border-radius: 6px;
+	background: #0d0c18;
+	color: #ffffff;
+	font-size: 15px;
+	outline: none;
+	user-select: text;
+	-webkit-user-select: text;
+}
+
+.net-input:focus {
+	border-color: #00e5ff;
+}
+
+.net-row {
+	display: flex;
+	gap: 10px;
+	align-items: center;
+}
+
+.net-row .net-input {
+	flex: 1;
+}
+
+.net-row .net-btn {
+	width: auto;
+	min-width: 120px;
+}
+
+.net-sep {
+	border: none;
+	border-top: 1px solid rgba(255, 255, 255, 0.15);
+	margin: 4px 0;
+}
+
+.net-list {
+	min-height: 92px;
+	max-height: 130px;
+	overflow-y: auto;
+	border: 1px solid rgba(255, 255, 255, 0.15);
+	border-radius: 6px;
+	background: #0e0d1a;
+	padding: 8px;
+	font-size: 13px;
+	color: #9ba3c7;
+}
+
+.net-list-item {
+	padding: 8px 10px;
+	border-radius: 4px;
+	cursor: pointer;
+	color: #ffffff;
+}
+
+.net-list-item:hover {
+	background: rgba(0, 229, 255, 0.18);
+}
+
+.net-code-box {
+	text-align: center;
+	padding: 10px;
+	background: rgba(0, 229, 255, 0.08);
+	border: 1px solid rgba(0, 229, 255, 0.35);
+	border-radius: 8px;
+	white-space: pre-line;
+	line-height: 1.4;
+}
+
+.net-code-big {
+	font-size: 34px;
+	font-weight: 800;
+	letter-spacing: 4px;
+	color: #ffd166;
+}
+
+.net-status {
+	position: absolute;
+	left: 20px;
+	right: 20px;
+	bottom: 12px;
+	text-align: center;
+	font-size: 13px;
+	min-height: 20px;
+}
+
+.net-hidden {
+	display: none !important;
+}
