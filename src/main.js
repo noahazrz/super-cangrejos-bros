@@ -17,10 +17,10 @@ import {
 	setMouseButton, setPhysicalKey,
 } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { NetworkUI } from "./network_ui.js";
-import { Renderer2D } from "./renderer2d.js?v=hollowknight8";
+import { NetworkUI } from "./network_ui.js?v=mobile1";
+import { Renderer2D } from "./renderer2d.js?v=mobile1";
 import { StageData } from "./stage_data.js";
-import { TouchControls } from "./touch_controls.js";
+import { TouchControls } from "./touch_controls.js?v=mobile1";
 
 const W = 1152.0;
 const H = 648.0;
@@ -342,7 +342,7 @@ class SuperCangrejosApp {
 		NetworkManager.server_disconnected.connect(() => this._on_network_disconnect());
 		NetworkManager.message_received.connect((m) => this._on_net_message(m));
 		NetworkManager.player_disconnected.connect(() => {
-			if (this.page === Page.FIGHT || this.page === Page.SELECT || this.page === Page.STAGE_SELECT) {
+			if (this.page !== Page.MODE && this.page !== Page.ONLINE_UI) {
 				NetworkManager.disconnect_game();
 				this._on_network_disconnect();
 			}
@@ -350,6 +350,7 @@ class SuperCangrejosApp {
 
 		this._bindBrowserEvents();
 		this._resizeCanvas();
+		this._setup_fullscreen_button();
 
 		this._lastTime = performance.now();
 		const loop = (now) => {
@@ -369,6 +370,66 @@ class SuperCangrejosApp {
 			requestAnimationFrame(loop);
 		};
 		requestAnimationFrame(loop);
+	}
+
+	_setup_fullscreen_button() {
+		const btn = document.createElement("button");
+		btn.type = "button";
+		btn.className = "fs-btn";
+		btn.tabIndex = -1;
+		btn.title = "Pantalla completa";
+		btn.setAttribute("aria-label", "Pantalla completa");
+		btn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>';
+		// Keep focus off the button so Enter/Space keep driving the game menu
+		btn.addEventListener("mousedown", (e) => e.preventDefault());
+		btn.addEventListener("click", () => {
+			this.audio.unlock();
+			this._toggle_fullscreen();
+		});
+		this.uiRoot.appendChild(btn);
+		this.fs_btn = btn;
+
+		// Touch presses fire on touchstart, where browsers refuse fullscreen: retry on release
+		const retry = () => {
+			if (!this._fs_pending) return;
+			this._fs_pending = false;
+			this._toggle_fullscreen();
+		};
+		window.addEventListener("pointerup", retry);
+		window.addEventListener("touchend", retry);
+
+		document.addEventListener("visibilitychange", () => {
+			if (!document.hidden && this.page === Page.FIGHT) this._keep_awake();
+		});
+	}
+
+	_keep_awake() {
+		if (!isTouchDevice() || !navigator.wakeLock) return;
+		navigator.wakeLock.request("screen").catch(() => {});
+	}
+
+	_toast(text) {
+		if (this._toast_el) this._toast_el.remove();
+		const el = document.createElement("div");
+		el.className = "toast";
+		el.textContent = text;
+		this.uiRoot.appendChild(el);
+		this._toast_el = el;
+		setTimeout(() => el.remove(), 3500);
+	}
+
+	_leave_to_menu() {
+		if (NetworkManager.is_online) NetworkManager.disconnect_game();
+		this._client_input_queue = [];
+		if (this.duel_3d) {
+			this.duel_3d.destroy();
+			this.duel_3d = null;
+		}
+		this.duel = {};
+		this.undertale = {};
+		this.rebind_target = null;
+		this.page = Page.MODE;
+		this._discord_update_menu();
 	}
 
 	_resizeCanvas() {
@@ -560,9 +621,9 @@ class SuperCangrejosApp {
 
 	_on_network_disconnect() {
 		this._client_input_queue = [];
-		if (this.page === Page.FIGHT || this.page === Page.SELECT || this.page === Page.STAGE_SELECT) {
-			this.page = Page.MODE;
-			this._discord_update_menu();
+		if (this.page !== Page.MODE && this.page !== Page.ONLINE_UI) {
+			this._leave_to_menu();
+			this._toast("Se ha perdido la conexión con el rival");
 		}
 	}
 
@@ -1021,20 +1082,18 @@ class SuperCangrejosApp {
 						this._play_sfx(["menu_select"]);
 						break;
 					case 2:
-						if (NetworkManager.is_online && NetworkManager.is_host) {
+						if (NetworkManager.is_online && !NetworkManager.is_host) {
+							this._toast("Solo el host puede reiniciar el combate");
+							break;
+						}
+						if (NetworkManager.is_online) {
 							NetworkManager.send_message({ type: "start_fight" });
 						}
 						this._start_fight();
 						break;
 					case 3:
-						if (NetworkManager.is_online) NetworkManager.disconnect_game();
-						if (this.duel_3d) {
-							this.duel_3d.destroy();
-							this.duel_3d = null;
-						}
-						this.page = Page.MODE;
 						this._play_sfx(["menu_back"]);
-						this._discord_update_menu();
+						this._leave_to_menu();
 						break;
 				}
 				break;
@@ -1105,6 +1164,12 @@ class SuperCangrejosApp {
 
 	_on_cancel() {
 		switch (this.page) {
+			case Page.FIGHT:
+				if (this.round_over && this.over_timer > 60) {
+					this._play_sfx(["menu_back"]);
+					this._leave_to_menu();
+				}
+				break;
 			case Page.MODE:
 				this._quitBrowser();
 				break;
@@ -1224,6 +1289,7 @@ class SuperCangrejosApp {
 			this.network_ui.destroy();
 			this.network_ui = null;
 		}
+		if (NetworkManager.is_online && NetworkManager.is_host) this._send_menu_state();
 	}
 
 	_toggle_fullscreen() {
@@ -1233,11 +1299,22 @@ class SuperCangrejosApp {
 			if (doc.fullscreenElement || doc.webkitFullscreenElement) {
 				if (doc.exitFullscreen) doc.exitFullscreen().catch(() => {});
 				else if (doc.webkitExitFullscreen) doc.webkitExitFullscreen();
-			} else if (el.requestFullscreen) {
-				el.requestFullscreen().catch(() => {});
-			} else if (el.webkitRequestFullscreen) {
-				el.webkitRequestFullscreen();
+				return;
 			}
+			const request = el.requestFullscreen || el.webkitRequestFullscreen;
+			if (!request) {
+				this._toast("Este navegador no permite pantalla completa. En iPhone: Compartir → Añadir a pantalla de inicio");
+				return;
+			}
+			if (navigator.userActivation && !navigator.userActivation.isActive) {
+				this._fs_pending = true;
+				return;
+			}
+			const lockLandscape = () => {
+				if (isTouchDevice()) screen.orientation?.lock?.("landscape")?.catch(() => {});
+			};
+			const res = request.call(el);
+			if (res && res.then) res.then(lockLandscape).catch(() => {});
 		} catch {}
 	}
 
@@ -1306,15 +1383,20 @@ class SuperCangrejosApp {
 		this._client_input_queue = [];
 		this._update_camera(true);
 		this._play_sfx(["ready"]);
+		this._keep_awake();
 		this.page = Page.FIGHT;
 		this._discord_update_fight();
 	}
 
 	_physicsTick(delta) {
 		this._pollGamepads();
-		if (this.page === Page.FIGHT) {
+		// An online match can't freeze: keep simulating behind the pause / options menus
+		const behindMenu = NetworkManager.is_online && (this.page === Page.PAUSE ||
+			(this.page === Page.OPTIONS && this.previous_page === Page.PAUSE));
+		if (this.page === Page.FIGHT || behindMenu) {
 			if (this.duel_3d) {
-				this.duel_3d.step(delta);
+				if (this.page === Page.FIGHT) this.duel_3d.step(delta);
+				if (NetworkManager.is_online && NetworkManager.is_host) this._send_game_state();
 			} else {
 				this._step_fight();
 				this._update_camera();
@@ -1324,15 +1406,22 @@ class SuperCangrejosApp {
 	}
 
 	_renderFrame() {
+		if (this.fs_btn) {
+			this.fs_btn.hidden = this.page !== Page.MODE;
+			this.fs_btn.classList.toggle("is-on", Boolean(document.fullscreenElement || document.webkitFullscreenElement));
+		}
 		this.renderer.render(this.ctx, this._dpr || 1);
 		this.touchControls.draw(this._dpr || 1);
 	}
 
 	_step_fight() {
 		const fighting = this.intro <= 45 && !this.round_over;
+		const localInput = () => this.page === Page.FIGHT
+			? this._read_player_inputs(1, this.p1_keys, this.p1_pad)
+			: this._blank_input();
 		if (NetworkManager.is_online && !NetworkManager.is_host) {
-			if (fighting && Object.keys(this.undertale).length === 0 && Object.keys(this.duel).length === 0) {
-				this.p2.inp = this._read_player_inputs(1, this.p1_keys, this.p1_pad);
+			if (fighting) {
+				this.p2.inp = localInput();
 				NetworkManager.send_message({ type: "client_input", inp: this.p2.inp });
 			}
 		}
@@ -1346,8 +1435,12 @@ class SuperCangrejosApp {
 			if (this.intro === 45) this._play_sfx(["fight"]);
 		}
 
+		const isClient = NetworkManager.is_online && !NetworkManager.is_host;
 		if (Object.keys(this.undertale).length > 0) {
-			this._update_undertale();
+			if (!isClient) {
+				this._update_undertale();
+				if (NetworkManager.is_online) this._send_game_state();
+			}
 			return;
 		}
 
@@ -1356,7 +1449,7 @@ class SuperCangrejosApp {
 		if (fighting) {
 			if (NetworkManager.is_online) {
 				if (NetworkManager.is_host) {
-					this.p1.inp = this._read_player_inputs(1, this.p1_keys, this.p1_pad);
+					this.p1.inp = localInput();
 					if (this._client_input_queue.length > 0) {
 						this.p2.inp = this._client_input_queue.shift();
 					}
@@ -1528,6 +1621,8 @@ class SuperCangrejosApp {
 			ddx: Math.round(f.dash_dir_x * 100) / 100,
 			ddy: Math.round(f.dash_dir_y * 100) / 100,
 			bt: f.buff_timer | 0,
+			dbt: f.debuff_timer | 0,
+			pf: f.pogo_flash | 0,
 			og: f.on_ground ? 1 : 0,
 		};
 	}
@@ -1539,13 +1634,66 @@ class SuperCangrejosApp {
 			d2: this._get_fighter_dict(this.p2),
 			t: this.time_left, i: this.intro, h: this.hitstop,
 			r: this.round_over, o: this.over_timer, rt: this.result_text,
+			si: this.stage_idx,
+			ul: this.ultimates_live.map(({ owner, hit_cooldown, ...u }) => ({ ...u, o: owner === this.p1 ? 0 : 1 })),
+			ut: this._pack_undertale(),
+			dl: this.duel_3d ? 1 : 0,
+			bl: this.blast_effects.map((b) => ({ x: b.pos.x, y: b.pos.y, o: b.col === this.p1.color ? 0 : 1, t: b.t })),
 		});
+	}
+
+	_pack_undertale() {
+		const u = this.undertale;
+		if (!u.owner) return null;
+		const xy = (v) => [v.x, v.y];
+		return {
+			o: u.owner === this.p1 ? 0 : 1, t: u.t, flash: u.flash, soul: xy(u.soul),
+			projs: u.projs.map((p) => ({
+				pos: xy(p.pos), vel: xy(p.vel), size: xy(p.size), tsz: xy(p.tsz),
+				rot: p.rot, warn: p.warn, hit: p.hit,
+			})),
+		};
+	}
+
+	_apply_world_state(m) {
+		const fighters = [this.p1, this.p2];
+		const si = m.si | 0;
+		if (si !== this.stage_idx && this.stages[si]) {
+			this.stage_idx = si;
+			for (const f of fighters) f.platforms = this.stages[si].platforms;
+		}
+		if (Array.isArray(m.ul)) {
+			this.ultimates_live = m.ul.map((u) => ({ ...u, owner: fighters[u.o] }));
+		}
+		if (Array.isArray(m.bl)) {
+			this.blast_effects = m.bl.map((b) => ({ pos: new Vector2(b.x, b.y), col: fighters[b.o].color, t: b.t }));
+		}
+		const vec = (a) => new Vector2(a[0], a[1]);
+		if (m.ut) {
+			const owner = fighters[m.ut.o];
+			this.undertale = {
+				owner, victim: fighters[1 - m.ut.o], cfg: Fighter.ultimate_for(owner.char_name),
+				t: m.ut.t, flash: m.ut.flash, soul: vec(m.ut.soul),
+				box: new Rect2((W - 560.0) * 0.5, 175.0, 560.0, 290.0),
+				projs: m.ut.projs.map((p) => ({ ...p, pos: vec(p.pos), vel: vec(p.vel), size: vec(p.size), tsz: vec(p.tsz) })),
+			};
+		} else {
+			this.undertale = {};
+		}
+		this.duel = m.dl ? { remote: true } : {};
 	}
 
 	_apply_game_state(m) {
 		if (!this.p1 || !this.p2) return;
+		const before = [this.p1, this.p2].map((f) => ({ f, stocks: f.stocks, dmg: f.damage_percent }));
 		this._apply_fighter_dict(this.p1, m.d1);
 		this._apply_fighter_dict(this.p2, m.d2);
+		this._apply_world_state(m);
+		// The client doesn't simulate hits, so derive their sounds from the state changes
+		for (const { f, stocks, dmg } of before) {
+			if (f.stocks < stocks) this._play_sfx(this._fx_names(f, "ko"));
+			else if (f.damage_percent > dmg) this._play_sfx([...this._fx_names(f, "hurt"), ...this._fx_names(f, "hit")]);
+		}
 		this.time_left = m.t | 0;
 		this.intro = m.i | 0;
 		this.hitstop = m.h | 0;
@@ -1571,6 +1719,8 @@ class SuperCangrejosApp {
 		if (d.ddx !== undefined) f.dash_dir_x = Number(d.ddx);
 		if (d.ddy !== undefined) f.dash_dir_y = Number(d.ddy);
 		if (d.bt !== undefined) f.buff_timer = d.bt | 0;
+		if (d.dbt !== undefined) f.debuff_timer = d.dbt | 0;
+		if (d.pf !== undefined) f.pogo_flash = d.pf | 0;
 		if (d.og !== undefined) f.on_ground = Boolean(d.og);
 		f.hit_flash = d.hf !== undefined
 			? (d.hf | 0)
@@ -2301,6 +2451,10 @@ class SuperCangrejosApp {
 		if (pt > 20) {
 			let inp;
 			if (this.vs_bot && victim === this.p2) inp = this._undertale_bot_input(u);
+			else if (NetworkManager.is_online && victim === this.p2) {
+				if (this._client_input_queue.length > 0) this.p2.inp = this._client_input_queue.shift();
+				inp = this.p2.inp;
+			} else if (NetworkManager.is_online && this.page !== Page.FIGHT) inp = this._blank_input();
 			else if (victim === this.p1) inp = this._read_player_inputs(1, this.p1_keys, this.p1_pad);
 			else inp = this._read_player_inputs(2, this.p2_keys, this.p2_pad);
 
@@ -2386,7 +2540,8 @@ class SuperCangrejosApp {
 		const labels = [`${d1.label || "P1"} - ${d1_name}`, `${d2_tag} - ${d2_name}`];
 		const colors = [d1.color, d2.color];
 		const textures = [this._get_duel_sprite(d1.char_name), this._get_duel_sprite(d2.char_name)];
-		const bots = [false, this.vs_bot];
+		// The 3D duel isn't networked: online, the CPU plays the remote player's slot
+		const bots = [false, this.vs_bot || NetworkManager.is_online];
 
 		this.duel_3d.finished.connect((w) => this._on_puju_duel_finished(w));
 		this.duel_3d.shot_fired.connect(() => this._play_sfx(["punch"]));

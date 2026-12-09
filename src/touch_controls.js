@@ -1,5 +1,6 @@
 import { Color, TAU, Vector2, isTouchDevice } from "./core.js";
 import { setVirtualKey } from "./input_manager.js";
+import { NetworkManager } from "./network_manager.js";
 
 const FORCE_SHOW = false;
 const BASE_W = 1152.0;
@@ -18,6 +19,7 @@ const GRAB_KEY = "KeyH";
 const STICK_RADIUS = 70.0;
 const STICK_ZONE_X = 0.5;
 const STICK_ZONE_Y = 0.25;
+const STICK_HOME = new Vector2(150.0, 510.0);
 
 export class TouchControls {
 	constructor(mainApp, touchCanvas, stageEl) {
@@ -147,7 +149,12 @@ export class TouchControls {
 	_buttons() {
 		const page = this._page();
 		const out = [];
-		if (page === PAGE_FIGHT) {
+		const app = this.mainApp;
+		if (page === PAGE_FIGHT && app.round_over && app.over_timer > 60) {
+			const isClient = NetworkManager.is_online && !NetworkManager.is_host;
+			if (!isClient) out.push(this._b("jump", "OTRA", 1040, 540, 56, "2ecc71"));
+			out.push(this._b("back", "MENÚ", 930, 540, 44, "e63946"));
+		} else if (page === PAGE_FIGHT) {
 			out.push(this._b("punch", "PUÑO", 930, 540, 52, "ff8c42"));
 			out.push(this._b("kick", "PATADA", 1040, 470, 52, "4cc9f0"));
 			out.push(this._b("jump", "SALTO", 1060, 585, 50, "2ecc71"));
@@ -182,7 +189,11 @@ export class TouchControls {
 			this._set_key(this._key_for(id), true);
 			return true;
 		}
-		if (this.stick_finger === -1 && p.x < BASE_W * STICK_ZONE_X && p.y > BASE_H * STICK_ZONE_Y) {
+		// In menus the stick only grabs touches on its own circle, so buttons stay tappable
+		const inZone = this._page() === PAGE_FIGHT
+			? p.x < BASE_W * STICK_ZONE_X && p.y > BASE_H * STICK_ZONE_Y
+			: p.distanceTo(STICK_HOME) <= STICK_RADIUS * 1.4;
+		if (this.stick_finger === -1 && inZone) {
 			this.stick_finger = index;
 			this.stick_base = p.clone();
 			this.stick_pos = p.clone();
@@ -245,7 +256,7 @@ export class TouchControls {
 		if (!this.enabled || !this._shouldIntercept()) return;
 
 		const active = this.stick_finger !== -1;
-		const base = active ? this.stick_base : new Vector2(150.0, 510.0);
+		const base = active ? this.stick_base : STICK_HOME;
 		const knob = active ? this.stick_pos : base;
 
 		ctx.beginPath();

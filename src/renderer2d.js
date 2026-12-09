@@ -1060,6 +1060,9 @@ export class Renderer2D {
 		const card_r = new Rect2((a.W - card_w) * 0.5, (a.H - card_h) * 0.5, card_w, card_h);
 		this._draw_glass_panel(card_r, Color.fromHex("00e5ff"), new Color(0.07, 0.06, 0.14, 0.94), true);
 
+		if (NetworkManager.is_online) {
+			this._text("La partida online sigue en marcha", card_r.position.y - 14.0, 16, Color.fromHex("ff4d6d"), card_r.position.x, card_r.size.x);
+		}
 		this._text("PAUSA", card_r.position.y + 50.0, 36, Color.fromHex("ffd166"), card_r.position.x, card_r.size.x);
 		this._drawLine(new Vector2(card_r.position.x + 30.0, card_r.position.y + 68.0), new Vector2(card_r.position.x + card_w - 30.0, card_r.position.y + 68.0), Color.fromHex("00e5ff", 0.4), 1.0);
 
@@ -1140,7 +1143,9 @@ export class Renderer2D {
 			this._text("GAME!", 270, 110, Color.fromHex("ff4d6d"));
 			this._text(a.result_text, 360, 48, Color.fromHex("ffd166"));
 			if (a.over_timer > 60) {
-				this._text("Enter / Botón A / Tap: Revancha        Esc / Botón B: Menú", 430, 24, new Color(1, 1, 1, 0.85));
+				const isClient = NetworkManager.is_online && !NetworkManager.is_host;
+				const rematch = isClient ? "Esperando revancha del host..." : "Enter / Botón A / Tap: Revancha";
+				this._text(`${rematch}        Esc / Botón B: Menú`, 430, 24, new Color(1, 1, 1, 0.85));
 			}
 		}
 	}
@@ -2091,6 +2096,12 @@ export class Renderer2D {
 		const a = this.app;
 		const d = a.duel;
 		if (!d || Object.keys(d).length === 0 || a.duel_3d != null) return;
+		if (d.remote) {
+			this._drawRect(new Rect2(0, 0, a.W, a.H), new Color(0, 0, 0, 0.82), true);
+			this._text("¡DUELO DE PUJU EN CURSO!", 270, 48, Color.fromHex("ff4d6d"));
+			this._text("Online la CPU juega tu lado del duelo", 330, 22, Color.fromHex("ffd166"));
+			return;
+		}
 		const cfg = d.cfg;
 		const t = d.t;
 		const cast = cfg.cast | 0;

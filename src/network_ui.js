@@ -162,6 +162,9 @@ export class NetworkUI {
 		this.ip_edit.placeholder = "Código de sala";
 		this.ip_edit.maxLength = 12;
 		this.ip_edit.autocapitalize = "characters";
+		this.ip_edit.autocomplete = "off";
+		this.ip_edit.spellcheck = false;
+		this.ip_edit.enterKeyHint = "go";
 
 		const joinBtn = document.createElement("button");
 		joinBtn.className = "net-btn";
@@ -208,6 +211,23 @@ export class NetworkUI {
 		this.players_label.className = "net-code-box";
 		this.players_label.textContent = "SALA DE ESPERA\nEsperando jugadores...";
 		this.room_vbox.appendChild(this.players_label);
+
+		const btnShare = document.createElement("button");
+		btnShare.className = "net-btn";
+		btnShare.type = "button";
+		btnShare.textContent = "Compartir código";
+		btnShare.onclick = async () => {
+			const code = NetworkManager.room_code;
+			try {
+				if (navigator.share) {
+					await navigator.share({ text: `Únete a mi sala de Super Cangrejos Bros: ${code}` });
+				} else {
+					await navigator.clipboard.writeText(code);
+					this._onStatus("Código copiado", false);
+				}
+			} catch {}
+		};
+		this.room_vbox.appendChild(btnShare);
 
 		this.play_game_btn = document.createElement("button");
 		this.play_game_btn.className = "net-btn net-btn-primary";
