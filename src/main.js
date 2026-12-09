@@ -18,7 +18,7 @@ import {
 } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
 import { NetworkUI } from "./network_ui.js";
-import { Renderer2D } from "./renderer2d.js?v=madeline2";
+import { Renderer2D } from "./renderer2d.js?v=hollowknight";
 import { StageData } from "./stage_data.js";
 import { TouchControls } from "./touch_controls.js";
 
@@ -111,6 +111,42 @@ const KNOWN_SPRITES = new Set([
 	"sprites/madeline/madeline_walk_5.png",
 	"sprites/madeline/madeline_walking_1.png",
 	"sprites/madeline/madeline_walking_2.png",
+	"sprites/hollowknight/hollowknight_crouch.png",
+	"sprites/hollowknight/hollowknight_fall.png",
+	"sprites/hollowknight/hollowknight_hit.png",
+	"sprites/hollowknight/hollowknight_idle_0.png",
+	"sprites/hollowknight/hollowknight_idle_1.png",
+	"sprites/hollowknight/hollowknight_idle_2.png",
+	"sprites/hollowknight/hollowknight_idle_3.png",
+	"sprites/hollowknight/hollowknight_idle_4.png",
+	"sprites/hollowknight/hollowknight_idle_5.png",
+	"sprites/hollowknight/hollowknight_idle.png",
+	"sprites/hollowknight/hollowknight_jump.png",
+	"sprites/hollowknight/hollowknight_kick_air_down.png",
+	"sprites/hollowknight/hollowknight_kick_air.png",
+	"sprites/hollowknight/hollowknight_kick_air_up.png",
+	"sprites/hollowknight/hollowknight_kick_crouch.png",
+	"sprites/hollowknight/hollowknight_kick_down.png",
+	"sprites/hollowknight/hollowknight_kick.png",
+	"sprites/hollowknight/hollowknight_kick_up.png",
+	"sprites/hollowknight/hollowknight_portrait.png",
+	"sprites/hollowknight/hollowknight_punch_air_down.png",
+	"sprites/hollowknight/hollowknight_punch_air.png",
+	"sprites/hollowknight/hollowknight_punch_air_up.png",
+	"sprites/hollowknight/hollowknight_punch_crouch.png",
+	"sprites/hollowknight/hollowknight_punch_down.png",
+	"sprites/hollowknight/hollowknight_punch.png",
+	"sprites/hollowknight/hollowknight_punch_up.png",
+	"sprites/hollowknight/hollowknight_special.png",
+	"sprites/hollowknight/hollowknight_walk_0.png",
+	"sprites/hollowknight/hollowknight_walk_1.png",
+	"sprites/hollowknight/hollowknight_walk_2.png",
+	"sprites/hollowknight/hollowknight_walk_3.png",
+	"sprites/hollowknight/hollowknight_walk_4.png",
+	"sprites/hollowknight/hollowknight_walk_5.png",
+	"sprites/hollowknight/hollowknight_walking_1.png",
+	"sprites/hollowknight/hollowknight_walking_2.png",
+	"sprites/hollowknight/hollowknight_walk.png",
 	"sprites/prieto/prieto_crouch.png",
 	"sprites/prieto/prieto_idle.png",
 	"sprites/prieto/prieto_jump.png",
@@ -167,7 +203,7 @@ class SuperCangrejosApp {
 			{ name: "PUJU", color: Color.fromHex("b5179e") },
 			{ name: "DEDIN", color: Color.fromHex("ff7b00") },
 			{ name: "MADELINE", color: Color.fromHex("ff3b5c") },
-			{ name: "08", color: new Color(0.3, 0.3, 0.3) },
+			{ name: "HOLLOWKNIGHT", color: Color.fromHex("a9c4df") },
 			{ name: "09", color: new Color(0.3, 0.3, 0.3) },
 			{ name: "10", color: new Color(0.3, 0.3, 0.3) },
 			{ name: "11", color: new Color(0.3, 0.3, 0.3) },
@@ -1562,6 +1598,14 @@ class SuperCangrejosApp {
 	_apply_hit(a, d, atk) {
 		a.hit_done = true;
 		this.hitstop = 4;
+
+		// Hollow Knight "pogo": a downward air slash that connects bounces the attacker up.
+		if (a.is_hollowknight() && a.stance === "air_down") {
+			a.vy = Math.min(a.vy, -13.0);
+			a.on_ground = false;
+			a.air_attacked = false; // allow chaining consecutive pogos
+			a.pogo_flash = 12;
+		}
 
 		let raw_dmg = Number(atk.dmg ?? 6);
 		if (a.buff_timer > 0) raw_dmg *= 1.8;

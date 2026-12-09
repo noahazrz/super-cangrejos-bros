@@ -117,6 +117,7 @@ export class Fighter {
 		DEDIN: { reach: 66.0, startup: 5, throw_mult: 1.0, hold: 70 },
 		PUJU: { reach: 60.0, startup: 5, throw_mult: 1.0, hold: 65 },
 		MADELINE: { reach: 56.0, startup: 5, throw_mult: 1.0, hold: 65 },
+		HOLLOWKNIGHT: { reach: 60.0, startup: 5, throw_mult: 1.0, hold: 68 },
 	};
 
 	static grab_stats_for(c_name) {
@@ -145,6 +146,7 @@ export class Fighter {
 		DEDIN: { walk_speed: 5.2, jump_v: -15.5, double_jump_v: -14.6, weight: 0.78, ult_damage_needed: 105.0, ult_gain_mult: 1.15 },
 		PUJU: { walk_speed: 5.0, jump_v: -15.0, double_jump_v: -13.8, weight: 0.9, ult_damage_needed: 80.0, ult_gain_mult: 1.2 },
 		MADELINE: { walk_speed: 4.9, jump_v: -14.8, double_jump_v: -13.8, max_jumps: 2, weight: 0.86, ult_damage_needed: 95.0, ult_gain_mult: 1.1 },
+		HOLLOWKNIGHT: { walk_speed: 4.6, jump_v: -15.0, double_jump_v: -13.9, max_jumps: 2, weight: 0.9, ult_damage_needed: 90.0, ult_gain_mult: 1.1 },
 	};
 
 	static base_stats() {
@@ -167,6 +169,10 @@ export class Fighter {
 			Object.assign(s, Fighter.CHAR_STATS[key]);
 		}
 		return s;
+	}
+
+	static display_name(c_name) {
+		return String(c_name || "").toUpperCase() === "HOLLOWKNIGHT" ? "HOLLOW KNIGHT" : String(c_name || "");
 	}
 
 	static moveset_for(c_name) {
@@ -252,6 +258,30 @@ export class Fighter {
 			Fighter.tweak(m, "kick", "crouch", { ...dashBase, stun: 17, reach: 52.0, hy: -46.0, hh: 48.0, push: 9.0, knockdown: true });
 			Fighter.tweak(m, "kick", "down", { ...dashBase, stun: 17, reach: 52.0, hy: -46.0, hh: 48.0, push: 9.0, knockdown: true });
 			Fighter.tweak(m, "kick", "air_down", { ...dashBase, stun: 17, reach: 52.0, hy: -46.0, hh: 48.0, push: 9.0, knockdown: true });
+		} else if (key === "HOLLOWKNIGHT") {
+			// Nail slashes: long, thin reach with a downward pogo strike.
+			const nail = { startup: 4, active: 4, recovery: 8, dmg: 7, stun: 14, reach: 84.0, hy: -96.0, hh: 44.0, push: 7.0 };
+			Fighter.tweak(m, "punch", "stand", { ...nail });
+			Fighter.tweak(m, "punch", "side", { ...nail });
+			Fighter.tweak(m, "punch", "up", { startup: 4, active: 5, recovery: 9, dmg: 9, stun: 16, reach: 56.0, hy: -150.0, hh: 80.0, push: 9.0 });
+			Fighter.tweak(m, "punch", "crouch", { startup: 4, active: 4, recovery: 7, dmg: 7, stun: 13, reach: 74.0, hy: -42.0, hh: 34.0, push: 6.0 });
+			Fighter.tweak(m, "punch", "down", { startup: 4, active: 4, recovery: 7, dmg: 7, stun: 13, reach: 74.0, hy: -42.0, hh: 34.0, push: 6.0 });
+			Fighter.tweak(m, "punch", "air", { hy: -56.0, hh: 64.0 });
+			Fighter.tweak(m, "punch", "air_side", { hy: -56.0, hh: 64.0 });
+			Fighter.tweak(m, "punch", "air_up", { hy: -150.0, hh: 80.0 });
+			// Pogo: generous downward hitbox that spikes and bounces the Knight upward.
+			Fighter.tweak(m, "punch", "air_down", { startup: 4, active: 8, recovery: 8, dmg: 9, stun: 16, reach: 62.0, hy: -12.0, hh: 72.0, push: 6.0, air_vy: 3.0 });
+			Fighter.tweak(m, "kick", "air_down", { startup: 4, active: 8, recovery: 8, dmg: 12, stun: 19, reach: 58.0, hy: -8.0, hh: 78.0, push: 7.0, air_vy: 5.0 });
+
+			const nailKick = { startup: 6, active: 5, recovery: 12, dmg: 11, stun: 18, reach: 96.0, hy: -70.0, hh: 40.0, push: 9.5 };
+			Fighter.tweak(m, "kick", "stand", { ...nailKick });
+			Fighter.tweak(m, "kick", "side", { ...nailKick });
+			Fighter.tweak(m, "kick", "air", { ...nailKick, hy: -60.0, hh: 60.0 });
+			Fighter.tweak(m, "kick", "air_side", { ...nailKick, hy: -60.0, hh: 60.0 });
+			Fighter.tweak(m, "kick", "up", { startup: 6, active: 5, recovery: 12, dmg: 13, stun: 20, reach: 62.0, hy: -155.0, hh: 85.0, push: 11.0 });
+			Fighter.tweak(m, "kick", "air_up", { startup: 6, active: 5, recovery: 12, dmg: 13, stun: 20, reach: 62.0, hy: -155.0, hh: 85.0, push: 11.0 });
+			Fighter.tweak(m, "kick", "crouch", { startup: 7, active: 5, recovery: 14, dmg: 10, stun: 18, reach: 88.0, hy: -30.0, hh: 32.0, push: 9.0, knockdown: true });
+			Fighter.tweak(m, "kick", "down", { startup: 7, active: 5, recovery: 14, dmg: 10, stun: 18, reach: 88.0, hy: -30.0, hh: 32.0, push: 9.0, knockdown: true });
 		}
 		return m;
 	}
@@ -305,6 +335,10 @@ export class Fighter {
 			case "MADELINE":
 				role = "ESCALADORA / CELESTE DASH";
 				desc = "Dash direccional en 8 direcciones con PATADA (se recarga al tocar el suelo). ¡Pulsa SALTO al dashear para Wavedash!";
+				break;
+			case "HOLLOWKNIGHT":
+				role = "CABALLERO / POGO AÉREO";
+				desc = "Aguijón de largo alcance. Ataca hacia ABAJO en el aire para hacer POGO y rebotar sobre el rival. ¡Encadena pogos!";
 				break;
 		}
 
@@ -399,6 +433,7 @@ export class Fighter {
 		this.frame = 0;
 		this.stun = 0;
 		this.hit_flash = 0;
+		this.pogo_flash = 0;
 		this.hit_done = false;
 		this.anim = 0.0;
 		this.color = Color.WHITE;
@@ -523,6 +558,7 @@ export class Fighter {
 		this.frame = 0;
 		this.stun = 0;
 		this.hit_flash = 0;
+		this.pogo_flash = 0;
 		this.hit_done = false;
 		this.on_ground = false;
 		this.jumps_left = this.max_jumps;
@@ -547,6 +583,10 @@ export class Fighter {
 
 	is_madeline() {
 		return this.char_name.toUpperCase() === "MADELINE";
+	}
+
+	is_hollowknight() {
+		return this.char_name.toUpperCase() === "HOLLOWKNIGHT";
 	}
 
 	_start_madeline_dash(grounded) {
@@ -932,6 +972,7 @@ export class Fighter {
 		if (this.drop_timer > 0) this.drop_timer -= 1;
 		if (this.invulnerable_timer > 0) this.invulnerable_timer -= 1;
 		if (this.hit_flash > 0) this.hit_flash -= 1;
+		if (this.pogo_flash > 0) this.pogo_flash -= 1;
 		if (this.state !== St.HIT && this.stun > 0) this.stun = 0;
 		if (this.ko_flash_timer > 0) this.ko_flash_timer -= 1;
 		if (this.buff_timer > 0) this.buff_timer -= 1;

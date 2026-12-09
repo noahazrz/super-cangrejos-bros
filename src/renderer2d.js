@@ -613,7 +613,8 @@ export class Renderer2D {
 			return;
 		}
 		const char_file = c_name.toLowerCase();
-		let tex = this.app._get_sprite(`res://sprites/${char_file}/${char_file}_idle.png`);
+		let tex = this.app._get_sprite(`res://sprites/${char_file}/${char_file}_portrait.png`);
+		if (!tex) tex = this.app._get_sprite(`res://sprites/${char_file}/${char_file}_idle.png`);
 		if (tex) {
 			if (char_file === "madeline") {
 				tex = this._composeMadelinePortraitCanvas(tex, "red");
@@ -688,7 +689,7 @@ export class Renderer2D {
 		this._drawRect(name_banner_r, c_col.withAlpha(0.25), true);
 		this._drawRect(name_banner_r, c_col, false, 1.5);
 		this._drawRect(new Rect2(info_x, card_y + 42.0, 6.0, 38.0), c_col, true);
-		this._drawString(new Vector2(info_x + 16.0, card_y + 69.0), c_name, "left", info_w - 30.0, 26, Color.WHITE);
+		this._drawString(new Vector2(info_x + 16.0, card_y + 69.0), Fighter.display_name(c_name), "left", info_w - 30.0, 26, Color.WHITE);
 
 		const my = card_y + 96.0;
 		this._draw_smash_pip_meter(new Vector2(info_x, my), "PESO", stats.weight_pips, 10, stats.weight.toFixed(2), Color.fromHex("ff4d6d"), info_w);
@@ -838,7 +839,7 @@ export class Renderer2D {
 				this._draw_portrait(c_name, c_col, port_r);
 				const banner_r = new Rect2(r.position.x + 3.0, r.position.y + r.size.y - 15.0, r.size.x - 6.0, 13.0);
 				this._drawRect(banner_r, new Color(0, 0, 0, 0.7), true);
-				this._drawString(new Vector2(banner_r.position.x, banner_r.position.y + 10.0), c_name, "center", banner_r.size.x, 10, Color.WHITE);
+				this._drawString(new Vector2(banner_r.position.x, banner_r.position.y + 10.0), Fighter.display_name(c_name), "center", banner_r.size.x, 10, Color.WHITE);
 			}
 
 			if (is_p1_here) {
@@ -924,7 +925,7 @@ export class Renderer2D {
 			this._drawRect(big_photo_r, cur_col.withAlpha(0.3), true);
 		}
 
-		const match_str = `⚔ COMBATE A 3 VIDAS (STOCKS): ${a.chars[a.p1_idx].name} VS ${a.chars[a.p2_idx].name}`;
+		const match_str = `⚔ COMBATE A 3 VIDAS (STOCKS): ${Fighter.display_name(a.chars[a.p1_idx].name)} VS ${Fighter.display_name(a.chars[a.p2_idx].name)}`;
 		this._draw_badge(new Rect2(spot_x + 16.0, spot_y + 262.0, spot_w - 32.0, 24.0), match_str, Color.WHITE, Color.fromHex("00e5ff", 0.2), Color.fromHex("00e5ff", 0.6), 12);
 
 		const go_btn_r = new Rect2(spot_x + 16.0, spot_y + 298.0, spot_w - 32.0, 48.0);
@@ -1160,8 +1161,8 @@ export class Renderer2D {
 
 		const text_x = box_r.position.x + (is_p1 ? 68.0 : 14.0);
 		const text_w = box_w - 82.0;
-		let name_str = (is_p1 || !a.vs_bot) ? f.char_name : `${f.char_name} (${a.CPU_DIFFICULTY_NAMES[a.cpu_difficulty]})`;
-		if (NetworkManager.is_online && !is_p1) name_str = f.char_name;
+		let name_str = (is_p1 || !a.vs_bot) ? Fighter.display_name(f.char_name) : `${Fighter.display_name(f.char_name)} (${a.CPU_DIFFICULTY_NAMES[a.cpu_difficulty]})`;
+		if (NetworkManager.is_online && !is_p1) name_str = Fighter.display_name(f.char_name);
 		this._drawString(new Vector2(text_x, box_r.position.y + 17.0), name_str, is_p1 ? "left" : "right", text_w, 14, Color.WHITE);
 
 		const stock_y = box_r.position.y + 22.0;
@@ -1272,6 +1273,17 @@ export class Renderer2D {
 				}
 			}
 		}
+		if (f.is_hollowknight()) {
+			if (f.state === Fighter.St.IDLE) {
+				const idx = Math.floor(this._nowMs() / 150) % 6;
+				out.push(`idle_${idx}`, "idle");
+			} else if (f.state === Fighter.St.WALK) {
+				const idx = Math.floor((Math.abs(f.anim) / TAU) * 6) % 6;
+				out.push(`walk_${idx}`, "walking_1", "walking_2", "walk");
+			} else if (f.state === Fighter.St.JUMP) {
+				out.push(f.vy > 1.0 ? "fall" : "jump", "jump");
+			}
+		}
 		if (f.state === Fighter.St.WALK) {
 			const walk_phase = Math.abs(f.anim) % TAU;
 			if (walk_phase < PI) {
@@ -1338,6 +1350,13 @@ export class Renderer2D {
 			this._drawRect(bar_r, new Color(0, 0, 0, 0.7), true);
 			this._drawRect(new Rect2(bar_r.position.x, bar_r.position.y, bar_r.size.x * cf, bar_r.size.y), Color.fromHex("ffd166").lerp(Color.fromHex("ff2a2a"), cf), true);
 			this._drawRect(bar_r, Color.WHITE, false, 1.0);
+		}
+
+		if (f.pogo_flash > 0) {
+			const k = clamp(f.pogo_flash / 12.0, 0.0, 1.0);
+			const py = fy + 4.0;
+			this._drawArc(new Vector2(fx, py), 16.0 + (1.0 - k) * 26.0, PI * 0.15, PI * 0.85, Color.fromHex("bfe3ff", k), 3.0);
+			this._drawArc(new Vector2(fx, py), 8.0 + (1.0 - k) * 16.0, 0.0, TAU, Color.fromHex("7fd6ff", k * 0.7), 2.0);
 		}
 
 		const hairMode = is_madeline
