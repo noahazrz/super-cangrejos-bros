@@ -6,7 +6,7 @@ import {
 } from "./core.js";
 import { DiscordRPC } from "./discord_rpc.js";
 import { Duel3D } from "./duel3d.js";
-import { Fighter } from "./fighter.js";
+import { Fighter } from "./fighter.js?v=hollowknight4";
 import {
 	ACTION_ORDER, DEFAULT_P1_KEYS, DEFAULT_P1_PAD, DEFAULT_P2_KEYS, DEFAULT_P2_PAD,
 	InputManager, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y,
@@ -18,7 +18,7 @@ import {
 } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
 import { NetworkUI } from "./network_ui.js";
-import { Renderer2D } from "./renderer2d.js?v=hollowknight3";
+import { Renderer2D } from "./renderer2d.js?v=hollowknight4";
 import { StageData } from "./stage_data.js";
 import { TouchControls } from "./touch_controls.js";
 
@@ -141,11 +141,15 @@ const KNOWN_SPRITES = new Set([
 	"sprites/hollowknight/hollowknight_slash_8.png",
 	"sprites/hollowknight/hollowknight_slash_9.png",
 	"sprites/hollowknight/hollowknight_slash_10.png",
-	"sprites/hollowknight/hollowknight_slash_11.png",
-	"sprites/hollowknight/hollowknight_slash_12.png",
-	"sprites/hollowknight/hollowknight_slash_13.png",
-	"sprites/hollowknight/hollowknight_slash_14.png",
-	"sprites/hollowknight/hollowknight_slash_15.png",
+	"sprites/hollowknight/hollowknight_dash_slash_effect_0.png",
+	"sprites/hollowknight/hollowknight_dash_slash_effect_1.png",
+	"sprites/hollowknight/hollowknight_dash_slash_effect_2.png",
+	"sprites/hollowknight/hollowknight_dash_slash_effect_3.png",
+	"sprites/hollowknight/hollowknight_dash_slash_effect_4.png",
+	"sprites/hollowknight/hollowknight_dash_slash_effect_5.png",
+	"sprites/hollowknight/hollowknight_dash_slash_effect_6.png",
+	"sprites/hollowknight/hollowknight_dash_slash_effect_7.png",
+	"sprites/hollowknight/hollowknight_dash_slash_effect_8.png",
 	"sprites/hollowknight/hollowknight_slash_down_0.png",
 	"sprites/hollowknight/hollowknight_slash_down_1.png",
 	"sprites/hollowknight/hollowknight_slash_down_2.png",
@@ -321,10 +325,12 @@ class SuperCangrejosApp {
 		this._get_sprite("res://sprites/madeline/madeline_hair.png");
 		// Preload Hollow Knight nail-slash animation frames so the first swing is
 		// fully animated instead of briefly falling back to a static pose.
-		for (let i = 0; i < 16; i++) this._get_sprite(`res://sprites/hollowknight/hollowknight_slash_${i}.png`);
+		for (let i = 0; i < 11; i++) this._get_sprite(`res://sprites/hollowknight/hollowknight_slash_${i}.png`);
 		for (const p of ["up", "down"]) {
 			for (let i = 0; i < 5; i++) this._get_sprite(`res://sprites/hollowknight/hollowknight_slash_${p}_${i}.png`);
 		}
+		// Preload the dash-slash impact flash shown when the Knight connects.
+		for (let i = 0; i < 9; i++) this._get_sprite(`res://sprites/hollowknight/hollowknight_dash_slash_effect_${i}.png`);
 
 		NetworkManager.server_disconnected.connect(() => this._on_network_disconnect());
 		NetworkManager.message_received.connect((m) => this._on_net_message(m));
@@ -1509,6 +1515,7 @@ class SuperCangrejosApp {
 			d: f.damage_percent, st: f.stocks, fa: f.facing, u: f.ult_charge, stn: f.stance,
 			ch: f.charging ? 1 : 0, ct: Math.round(f.kick_charge_time * 100) / 100,
 			inv: f.invulnerable_timer | 0, hf: f.hit_flash | 0,
+			hfx: f.hk_slash_fx | 0, hfxs: f.hk_slash_fx_stance,
 			dc: f.dash_charges | 0,
 			ddx: Math.round(f.dash_dir_x * 100) / 100,
 			ddy: Math.round(f.dash_dir_y * 100) / 100,
@@ -1549,6 +1556,8 @@ class SuperCangrejosApp {
 		f.charging = Boolean(d.ch);
 		f.kick_charge_time = Number(d.ct || 0);
 		if (d.inv !== undefined) f.invulnerable_timer = d.inv | 0;
+		if (d.hfx !== undefined) f.hk_slash_fx = d.hfx | 0;
+		if (d.hfxs !== undefined) f.hk_slash_fx_stance = String(d.hfxs);
 		if (d.dc !== undefined) f.dash_charges = d.dc | 0;
 		if (d.ddx !== undefined) f.dash_dir_x = Number(d.ddx);
 		if (d.ddy !== undefined) f.dash_dir_y = Number(d.ddy);
@@ -1637,6 +1646,12 @@ class SuperCangrejosApp {
 			a.on_ground = false;
 			a.air_attacked = false; // allow chaining consecutive pogos
 			a.pogo_flash = 12;
+		}
+
+		// Flash the wide dash-slash effect whenever the Knight's nail connects.
+		if (a.is_hollowknight()) {
+			a.hk_slash_fx = 12;
+			a.hk_slash_fx_stance = a.stance;
 		}
 
 		let raw_dmg = Number(atk.dmg ?? 6);

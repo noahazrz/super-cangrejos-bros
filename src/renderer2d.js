@@ -1,5 +1,5 @@
 import { Color, PI, Rect2, TAU, Vector2, clamp, isValidIntString, lerp } from "./core.js";
-import { Fighter } from "./fighter.js";
+import { Fighter } from "./fighter.js?v=hollowknight4";
 import { InputManager } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
 
@@ -1087,6 +1087,8 @@ export class Renderer2D {
 		this._draw_world_stage();
 		this._draw_fighter(a.p2);
 		this._draw_fighter(a.p1);
+		this._draw_hollowknight_hit_fx(a.p2);
+		this._draw_hollowknight_hit_fx(a.p1);
 		this._draw_ultimates();
 
 		for (const b of a.blast_effects) {
@@ -1265,8 +1267,41 @@ export class Renderer2D {
 			const n = 5;
 			return `slash_down_${Math.min(n - 1, Math.floor(t * n))}`;
 		}
-		const n = 16;
+		const n = 11;
 		return `slash_${Math.min(n - 1, Math.floor(t * n))}`;
+	}
+
+	_draw_hollowknight_hit_fx(f) {
+		// Brief wide slash flash played when the Knight's nail connects, so the
+		// attack reads clearly on impact.
+		if (!f || !f.is_hollowknight() || f.hk_slash_fx <= 0) return;
+		const total = 12;
+		const t = clamp((total - f.hk_slash_fx) / total, 0.0, 0.9999);
+		const frame = 2 + Math.min(6, Math.floor(t * 7));
+		const tex = this.app._get_sprite(`res://sprites/hollowknight/hollowknight_dash_slash_effect_${frame}.png`);
+		if (!tex) return;
+		const h = 54.0;
+		const w = h * this._texW(tex) / this._texH(tex);
+		const d = f.facing;
+		const st = String(f.hk_slash_fx_stance || f.stance || "stand");
+		let origin;
+		let rot = 0.0;
+		let sc = new Vector2(d, 1.0);
+		if (st === "up" || st === "air_up") {
+			origin = new Vector2(f.x, f.y - 110.0);
+			rot = -PI * 0.5;
+			sc = new Vector2(1.0, 1.0);
+		} else if (st === "down" || st === "crouch" || st === "air_down") {
+			origin = new Vector2(f.x, f.y - 20.0);
+			rot = PI * 0.5;
+			sc = new Vector2(1.0, 1.0);
+		} else {
+			origin = new Vector2(f.x + d * 48.0, f.y - 62.0);
+		}
+		const alpha = clamp(f.hk_slash_fx / 5.0, 0.0, 1.0);
+		this._applyTransform(origin, rot, sc);
+		this._drawTextureRect(tex, new Rect2(-w * 0.5, -h * 0.5, w, h), Color.WHITE.withAlpha(alpha));
+		this._resetTransform();
 	}
 
 	_sprite_candidates(f) {
