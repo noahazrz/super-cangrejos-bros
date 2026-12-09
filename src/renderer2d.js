@@ -1180,7 +1180,7 @@ export class Renderer2D {
 			for (let g = 0; g < maxD; g++) {
 				const gx = gemBaseX + g * 14.0;
 				const charged = g < f.dash_charges;
-				const gCol = f.buff_timer > 0 ? Color.fromHex("ff77a8") : (charged ? Color.fromHex("ff3b5c") : new Color(0.1, 0.15, 0.25, 0.8));
+				const gCol = !charged ? new Color(0.1, 0.15, 0.25, 0.8) : (f.dash_charges >= 2 ? Color.fromHex("ff77a8") : Color.fromHex("ff3b5c"));
 				const pts = [
 					new Vector2(gx, gemY - 5.5),
 					new Vector2(gx + 5.0, gemY),
@@ -1341,7 +1341,7 @@ export class Renderer2D {
 		}
 
 		const hairMode = is_madeline
-			? ((f.buff_timer > 0 || f.dash_charges >= 2) ? "pink" : (f.dash_charges <= 0 ? "cyan" : "red"))
+			? (f.dash_charges >= 2 ? "pink" : (f.dash_charges <= 0 ? "cyan" : "red"))
 			: "red";
 
 		if (is_madeline) {

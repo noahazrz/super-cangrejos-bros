@@ -18,7 +18,7 @@ import {
 } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
 import { NetworkUI } from "./network_ui.js";
-import { Renderer2D } from "./renderer2d.js";
+import { Renderer2D } from "./renderer2d.js?v=madeline2";
 import { StageData } from "./stage_data.js";
 import { TouchControls } from "./touch_controls.js";
 
