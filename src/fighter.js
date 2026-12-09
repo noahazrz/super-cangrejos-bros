@@ -232,22 +232,26 @@ export class Fighter {
 			Fighter.tweak(m, "kick", "air_up", { startup: 4, active: 5, recovery: 8, dmg: 12, push: 11.5 });
 			Fighter.tweak(m, "kick", "air_down", { startup: 4, active: 6, recovery: 8, dmg: 12, push: 10.0, air_vy: 8.0 });
 		} else if (key === "MADELINE") {
-			Fighter.tweak(m, "punch", "stand", { startup: 3, active: 3, recovery: 7, dmg: 6, reach: 60.0, push: 5.5 });
-			Fighter.tweak(m, "punch", "side", { startup: 3, active: 3, recovery: 7, dmg: 6, reach: 60.0, push: 5.5 });
-			Fighter.tweak(m, "punch", "up", { startup: 4, active: 4, recovery: 8, dmg: 9, reach: 52.0, push: 8.0 });
-			Fighter.tweak(m, "punch", "crouch", { startup: 3, active: 3, recovery: 6, dmg: 6, reach: 54.0, push: 5.0 });
-			Fighter.tweak(m, "punch", "down", { startup: 3, active: 3, recovery: 6, dmg: 6, reach: 54.0, push: 5.0 });
+			Fighter.tweak(m, "punch", "stand", { startup: 3, active: 3, recovery: 7, dmg: 6, reach: 54.0, hy: -44.0, hh: 24.0, push: 5.5 });
+			Fighter.tweak(m, "punch", "side", { startup: 3, active: 3, recovery: 7, dmg: 6, reach: 54.0, hy: -44.0, hh: 24.0, push: 5.5 });
+			Fighter.tweak(m, "punch", "up", { startup: 4, active: 4, recovery: 8, dmg: 9, reach: 48.0, hy: -72.0, hh: 44.0, push: 8.0 });
+			Fighter.tweak(m, "punch", "crouch", { startup: 3, active: 3, recovery: 6, dmg: 6, reach: 48.0, hy: -26.0, hh: 20.0, push: 5.0 });
+			Fighter.tweak(m, "punch", "down", { startup: 3, active: 3, recovery: 6, dmg: 6, reach: 48.0, hy: -26.0, hh: 20.0, push: 5.0 });
+			Fighter.tweak(m, "punch", "air", { hy: -46.0, hh: 44.0 });
+			Fighter.tweak(m, "punch", "air_side", { hy: -46.0, hh: 44.0 });
+			Fighter.tweak(m, "punch", "air_up", { hy: -72.0, hh: 44.0 });
+			Fighter.tweak(m, "punch", "air_down", { hy: -14.0, hh: 40.0 });
 
-			const dashBase = { startup: 2, active: 11, recovery: 4, dmg: 10, stun: 16, reach: 68.0, hy: -96.0, hh: 76.0, push: 9.5 };
+			const dashBase = { startup: 2, active: 11, recovery: 4, dmg: 10, stun: 16, reach: 56.0, hy: -54.0, hh: 52.0, push: 9.5 };
 			Fighter.tweak(m, "kick", "stand", dashBase);
 			Fighter.tweak(m, "kick", "side", dashBase);
 			Fighter.tweak(m, "kick", "air", dashBase);
 			Fighter.tweak(m, "kick", "air_side", dashBase);
-			Fighter.tweak(m, "kick", "up", { ...dashBase, dmg: 11, stun: 18, reach: 56.0, hy: -120.0, hh: 96.0, push: 10.5 });
-			Fighter.tweak(m, "kick", "air_up", { ...dashBase, dmg: 11, stun: 18, reach: 56.0, hy: -120.0, hh: 96.0, push: 10.5 });
-			Fighter.tweak(m, "kick", "crouch", { ...dashBase, stun: 17, reach: 62.0, hy: -74.0, hh: 74.0, push: 9.0, knockdown: true });
-			Fighter.tweak(m, "kick", "down", { ...dashBase, stun: 17, reach: 62.0, hy: -74.0, hh: 74.0, push: 9.0, knockdown: true });
-			Fighter.tweak(m, "kick", "air_down", { ...dashBase, stun: 17, reach: 62.0, hy: -74.0, hh: 74.0, push: 9.0, knockdown: true });
+			Fighter.tweak(m, "kick", "up", { ...dashBase, dmg: 11, stun: 18, reach: 48.0, hy: -68.0, hh: 62.0, push: 10.5 });
+			Fighter.tweak(m, "kick", "air_up", { ...dashBase, dmg: 11, stun: 18, reach: 48.0, hy: -68.0, hh: 62.0, push: 10.5 });
+			Fighter.tweak(m, "kick", "crouch", { ...dashBase, stun: 17, reach: 52.0, hy: -46.0, hh: 48.0, push: 9.0, knockdown: true });
+			Fighter.tweak(m, "kick", "down", { ...dashBase, stun: 17, reach: 52.0, hy: -46.0, hh: 48.0, push: 9.0, knockdown: true });
+			Fighter.tweak(m, "kick", "air_down", { ...dashBase, stun: 17, reach: 52.0, hy: -46.0, hh: 48.0, push: 9.0, knockdown: true });
 		}
 		return m;
 	}
@@ -640,6 +644,12 @@ export class Fighter {
 	}
 
 	hurtbox() {
+		if (this.is_madeline()) {
+			if (this.crouching()) {
+				return new Rect2(this.x - 14.0, this.y - 30.0, 28.0, 30.0);
+			}
+			return new Rect2(this.x - 14.0, this.y - 56.0, 28.0, 56.0);
+		}
 		if (this.crouching()) {
 			if (this.char_name.toUpperCase() === "ALBA") {
 				return new Rect2(this.x - 16.0, this.y - 32.0, 32.0, 32.0);
@@ -653,9 +663,9 @@ export class Fighter {
 		const dt = this.data();
 		const w = Number(dt.reach ?? 60.0);
 		if (this.is_madeline() && this.state === Fighter.St.KICK) {
-			const h = Number(dt.hh ?? 76.0);
-			const rx = this.x - w * 0.5 + this.dash_dir_x * 14.0;
-			const ry = this.y - 54.0 - h * 0.5 + this.dash_dir_y * 14.0;
+			const h = Number(dt.hh ?? 52.0);
+			const rx = this.x - w * 0.5 + this.dash_dir_x * 12.0;
+			const ry = this.y - 28.0 - h * 0.5 + this.dash_dir_y * 12.0;
 			return new Rect2(rx, ry, w, h);
 		}
 		let rx;
@@ -674,7 +684,7 @@ export class Fighter {
 
 	grab_rect() {
 		const w = Number(this.grab_cfg.reach);
-		const h = Number(this.grab_cfg.h ?? 85.0);
+		const h = this.is_madeline() ? 50.0 : Number(this.grab_cfg.h ?? 85.0);
 		const rx = this.facing === 1 ? this.x + 4.0 : this.x - 4.0 - w;
 		return new Rect2(rx, this.y - 5.0 - h, w, h);
 	}
