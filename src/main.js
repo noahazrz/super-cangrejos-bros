@@ -78,9 +78,24 @@ const KNOWN_SPRITES = new Set([
 	"sprites/fraga/fraga_walking_1.png",
 	"sprites/fraga/fraga_walking_2.png",
 	"sprites/fraga/hadouken.png",
+	"sprites/madeline/madeline_bangs_0.png",
+	"sprites/madeline/madeline_bangs_1.png",
+	"sprites/madeline/madeline_bangs_2.png",
 	"sprites/madeline/madeline_crouch.png",
+	"sprites/madeline/madeline_dash_0.png",
+	"sprites/madeline/madeline_dash_1.png",
+	"sprites/madeline/madeline_dash_2.png",
+	"sprites/madeline/madeline_dash_3.png",
+	"sprites/madeline/madeline_fall.png",
+	"sprites/madeline/madeline_hair.png",
 	"sprites/madeline/madeline_hit.png",
 	"sprites/madeline/madeline_idle.png",
+	"sprites/madeline/madeline_idle_0.png",
+	"sprites/madeline/madeline_idle_1.png",
+	"sprites/madeline/madeline_idle_2.png",
+	"sprites/madeline/madeline_idle_3.png",
+	"sprites/madeline/madeline_idle_4.png",
+	"sprites/madeline/madeline_idle_5.png",
 	"sprites/madeline/madeline_jump.png",
 	"sprites/madeline/madeline_kick_down.png",
 	"sprites/madeline/madeline_kick.png",
@@ -88,6 +103,12 @@ const KNOWN_SPRITES = new Set([
 	"sprites/madeline/madeline_punch_down.png",
 	"sprites/madeline/madeline_punch.png",
 	"sprites/madeline/madeline_punch_up.png",
+	"sprites/madeline/madeline_walk_0.png",
+	"sprites/madeline/madeline_walk_1.png",
+	"sprites/madeline/madeline_walk_2.png",
+	"sprites/madeline/madeline_walk_3.png",
+	"sprites/madeline/madeline_walk_4.png",
+	"sprites/madeline/madeline_walk_5.png",
 	"sprites/madeline/madeline_walking_1.png",
 	"sprites/madeline/madeline_walking_2.png",
 	"sprites/prieto/prieto_crouch.png",
@@ -232,6 +253,10 @@ class SuperCangrejosApp {
 		this._load_settings();
 		this.audio.setup();
 		this._discord_update_menu();
+		this._get_sprite("res://sprites/madeline/madeline_bangs_0.png");
+		this._get_sprite("res://sprites/madeline/madeline_bangs_1.png");
+		this._get_sprite("res://sprites/madeline/madeline_bangs_2.png");
+		this._get_sprite("res://sprites/madeline/madeline_hair.png");
 
 		NetworkManager.server_disconnected.connect(() => this._on_network_disconnect());
 		NetworkManager.message_received.connect((m) => this._on_net_message(m));
@@ -2274,7 +2299,12 @@ class SuperCangrejosApp {
 		const cn = char_name.toLowerCase();
 		for (const path of [`res://sprites/${cn}/${cn}_idle.png`]) {
 			const tex = this._get_sprite(path);
-			if (tex) return tex;
+			if (tex) {
+				if (cn === "madeline" && typeof document !== "undefined") {
+					return this.renderer._composeMadelinePortraitCanvas(tex);
+				}
+				return tex;
+			}
 		}
 		return null;
 	}

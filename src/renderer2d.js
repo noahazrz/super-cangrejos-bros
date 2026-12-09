@@ -5,6 +5,42 @@ import { NetworkManager } from "./network_manager.js";
 
 const FONT_FAMILY = '"Segoe UI", system-ui, -apple-system, sans-serif';
 
+// Celeste pixel-space head/scalp anchor per Madeline sprite key:
+// [dx_from_center, dy_from_bottom, canvas_celeste_h, bangs_idx]
+const MADELINE_POSE_ANCHORS = {
+	idle: [0, -12, 16, 0],
+	idle_0: [0, -12, 16, 0],
+	idle_1: [0, -12, 16, 0],
+	idle_2: [0, -11, 16, 1],
+	idle_3: [0, -11, 16, 1],
+	idle_4: [0, -11, 16, 1],
+	idle_5: [0, -11, 16, 0],
+	walk_0: [2, -12, 16, 0],
+	walk_1: [2, -11, 16, 1],
+	walk_2: [2, -13, 16, 1],
+	walk_3: [2, -11, 16, 0],
+	walk_4: [2, -11, 16, 1],
+	walk_5: [1, -13, 16, 1],
+	walking_1: [2, -12, 16, 0],
+	walking_2: [2, -11, 16, 1],
+	jump: [1, -13, 16, 1],
+	fall: [0, -12, 16, 1],
+	crouch: [-1, -8, 11, 0],
+	punch: [2, -12, 16, 1],
+	punch_up: [1, -13, 16, 1],
+	punch_down: [-2, -8, 16, 2],
+	kick: [1, -11, 16, 2],
+	kick_up: [1, -13, 16, 2],
+	kick_down: [0, -12, 16, 2],
+	dash_0: [1, -11, 16, 2],
+	dash_1: [2, -11, 16, 2],
+	dash_2: [2, -11, 16, 2],
+	dash_3: [2, -10, 16, 2],
+	hit: [1, -10, 16, 2],
+};
+
+const MADELINE_HAIR_SCALES = [0.88, 0.75, 0.62, 0.5];
+
 export class Renderer2D {
 	constructor(app) {
 		this.app = app;
@@ -12,7 +48,9 @@ export class Renderer2D {
 		this.dpr = 1;
 		this._tintCanvas = null;
 		this._tintCtx = null;
-		this._hairSwapCache = new Map();
+		this._hairTintCache = new Map();
+		this._madelinePortraitCache = new Map();
+		this._madelineHair = new Map();
 		this._madelineTrails = new Map();
 	}
 
@@ -162,38 +200,288 @@ export class Renderer2D {
 		return tex ? (tex.naturalHeight || tex.height || 0) : 0;
 	}
 
-	_getMadelineTex(img, hairMode) {
-		if (!img || hairMode === "red" || typeof document === "undefined" || !this._texReady(img)) return img;
+	_getMadelineHairColor(hairMode, isHit = false) {
+		if (isHit) return "#ff6666";
+		if (hairMode === "pink") return "#ff6def";
+		if (hairMode === "cyan") return "#44b7ff";
+		return "#ac3232";
+	}
+
+	_getTintedHairPart(img, hexColor) {
+		if (!this._texReady(img) || typeof document === "undefined") return img;
 		const src = img.src || "";
-		if (!src) return img;
-		const key = `${src}|${hairMode}`;
-		if (this._hairSwapCache.has(key)) return this._hairSwapCache.get(key);
+		const key = `${src}|${hexColor}`;
+		if (this._hairTintCache.has(key)) return this._hairTintCache.get(key);
 		const w = this._texW(img);
 		const h = this._texH(img);
 		const c = document.createElement("canvas");
 		c.width = w;
 		c.height = h;
 		const cx = c.getContext("2d");
+		cx.imageSmoothingEnabled = false;
 		cx.drawImage(img, 0, 0, w, h);
 		const id = cx.getImageData(0, 0, w, h);
 		const d = id.data;
-		const map = hairMode === "cyan"
-			? { base: [41, 173, 255], hi: [132, 224, 255], sh: [22, 108, 178] }
-			: { base: [255, 119, 168], hi: [255, 194, 226], sh: [188, 52, 118] };
+		const cr = parseInt(hexColor.slice(1, 3), 16) / 255;
+		const cg = parseInt(hexColor.slice(3, 5), 16) / 255;
+		const cb = parseInt(hexColor.slice(5, 7), 16) / 255;
 		for (let i = 0; i < d.length; i += 4) {
-			if (d[i + 3] < 128) continue;
-			const r = d[i], g = d[i + 1], b = d[i + 2];
-			if (r === 220 && g === 48 && b === 62) {
-				d[i] = map.base[0]; d[i + 1] = map.base[1]; d[i + 2] = map.base[2];
-			} else if (r === 255 && g === 107 && b === 118) {
-				d[i] = map.hi[0]; d[i + 1] = map.hi[1]; d[i + 2] = map.hi[2];
-			} else if (r === 150 && g === 24 && b === 42) {
-				d[i] = map.sh[0]; d[i + 1] = map.sh[1]; d[i + 2] = map.sh[2];
-			}
+			if (d[i + 3] === 0) continue;
+			d[i] = Math.round(d[i] * cr);
+			d[i + 1] = Math.round(d[i + 1] * cg);
+			d[i + 2] = Math.round(d[i + 2] * cb);
 		}
 		cx.putImageData(id, 0, 0);
-		this._hairSwapCache.set(key, c);
+		if (src) this._hairTintCache.set(key, c);
 		return c;
+	}
+
+	_composeMadelinePortraitCanvas(bodyTex, hairMode = "red") {
+		if (!this._texReady(bodyTex) || typeof document === "undefined") return bodyTex;
+		const bangsTex = this.app._get_sprite("res://sprites/madeline/madeline_bangs_0.png");
+		const hairTex = this.app._get_sprite("res://sprites/madeline/madeline_hair.png");
+		if (!this._texReady(bangsTex) || !this._texReady(hairTex)) return bodyTex;
+
+		const key = `${bodyTex.src || "m"}|${hairMode}`;
+		if (this._madelinePortraitCache.has(key)) return this._madelinePortraitCache.get(key);
+
+		const w = this._texW(bodyTex);
+		const h = this._texH(bodyTex);
+		const pxScale = w / 24.0;
+		const c = document.createElement("canvas");
+		c.width = w;
+		c.height = h;
+		const cx = c.getContext("2d");
+		cx.imageSmoothingEnabled = false;
+
+		const fillHex = this._getMadelineHairColor(hairMode, false);
+		const outlineHex = "#040000";
+		const hx = 12;
+		const hy = 4;
+		const nodes = [
+			[hx - 2.5, hy + 1.0],
+			[hx - 5.0, hy + 2.0],
+			[hx - 7.0, hy + 4.0],
+			[hx - 9.0, hy + 5.0],
+		];
+
+		const parts = [];
+		const bw = (this._texW(bangsTex) / 16.0) * pxScale;
+		const bh = (this._texH(bangsTex) / 16.0) * pxScale;
+		parts.push({ img: bangsTex, x: (hx - 4) * pxScale, y: (hy - 3) * pxScale, w: bw, h: bh });
+		for (let i = 0; i < nodes.length; i++) {
+			const sc = MADELINE_HAIR_SCALES[i];
+			const celSz = Math.max(3, Math.round(8 * sc));
+			const sz = celSz * pxScale;
+			parts.push({
+				img: hairTex,
+				x: nodes[i][0] * pxScale - sz * 0.5,
+				y: nodes[i][1] * pxScale - sz * 0.5,
+				w: sz,
+				h: sz,
+			});
+		}
+
+		for (const p of parts) {
+			const blk = this._getTintedHairPart(p.img, outlineHex);
+			for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+				cx.drawImage(blk, p.x + ox * pxScale, p.y + oy * pxScale, p.w, p.h);
+			}
+		}
+		for (const p of parts) {
+			const fill = this._getTintedHairPart(p.img, fillHex);
+			cx.drawImage(fill, p.x, p.y, p.w, p.h);
+		}
+		cx.drawImage(bodyTex, 0, 0, w, h);
+
+		if (bodyTex.src) this._madelinePortraitCache.set(key, c);
+		return c;
+	}
+
+	_drawMadelineStaticHair(origin, d, w, h, poseKey, hairMode, isHit = false, rot = 0.0, squash = 1.0) {
+		const anchor = MADELINE_POSE_ANCHORS[poseKey] || MADELINE_POSE_ANCHORS.idle;
+		const bangsIdx = anchor[3] ?? 0;
+		const bangsTex = this.app._get_sprite(`res://sprites/madeline/madeline_bangs_${bangsIdx}.png`)
+			|| this.app._get_sprite("res://sprites/madeline/madeline_bangs_0.png");
+		const hairTex = this.app._get_sprite("res://sprites/madeline/madeline_hair.png");
+		if (!this._texReady(bangsTex) || !this._texReady(hairTex)) return;
+
+		const pxScale = w / 24.0;
+		const fillHex = this._getMadelineHairColor(hairMode, isHit);
+		const outlineHex = "#040000";
+		const bangsBlk = this._getTintedHairPart(bangsTex, outlineHex);
+		const bangsFill = this._getTintedHairPart(bangsTex, fillHex);
+		const hairBlk = this._getTintedHairPart(hairTex, outlineHex);
+		const hairFill = this._getTintedHairPart(hairTex, fillHex);
+
+		const headLocalX = anchor[0] * pxScale;
+		const headLocalY = anchor[1] * pxScale;
+		const bw = (this._texW(bangsTex) / 16.0) * pxScale;
+		const bh = (this._texH(bangsTex) / 16.0) * pxScale;
+
+		const segLocal = [
+			[headLocalX - 3.0 * pxScale, headLocalY + 1.0 * pxScale],
+			[headLocalX - 6.0 * pxScale, headLocalY + 2.0 * pxScale],
+			[headLocalX - 8.0 * pxScale, headLocalY + 4.0 * pxScale],
+			[headLocalX - 10.0 * pxScale, headLocalY + 5.0 * pxScale],
+		];
+
+		this._applyTransform(origin, rot, new Vector2(d, squash));
+		this.ctx.imageSmoothingEnabled = false;
+		// Pass 1: 1-Celeste-px black outline
+		for (let i = MADELINE_HAIR_SCALES.length - 1; i >= 0; i--) {
+			const sz = Math.max(3, Math.round(8 * MADELINE_HAIR_SCALES[i])) * pxScale;
+			const sx = segLocal[i][0] - sz * 0.5;
+			const sy = segLocal[i][1] - sz * 0.5;
+			for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+				this.ctx.drawImage(hairBlk, sx + ox * pxScale, sy + oy * pxScale, sz, sz);
+			}
+		}
+		const bx = headLocalX - 4.0 * pxScale;
+		const by = headLocalY - 3.0 * pxScale;
+		for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+			this.ctx.drawImage(bangsBlk, bx + ox * pxScale, by + oy * pxScale, bw, bh);
+		}
+		// Pass 2: colored hair fill
+		for (let i = MADELINE_HAIR_SCALES.length - 1; i >= 0; i--) {
+			const sz = Math.max(3, Math.round(8 * MADELINE_HAIR_SCALES[i])) * pxScale;
+			const sx = segLocal[i][0] - sz * 0.5;
+			const sy = segLocal[i][1] - sz * 0.5;
+			this.ctx.drawImage(hairFill, sx, sy, sz, sz);
+		}
+		this.ctx.drawImage(bangsFill, bx, by, bw, bh);
+		this._resetTransform();
+	}
+
+	_updateAndDrawMadelineHair(f, poseKey, origin, rot, d, squash, w, rect, hairMode, isHit) {
+		const anchor = MADELINE_POSE_ANCHORS[poseKey] || MADELINE_POSE_ANCHORS.idle;
+		const bangsIdx = anchor[3] ?? 0;
+		const bangsTex = this.app._get_sprite(`res://sprites/madeline/madeline_bangs_${bangsIdx}.png`)
+			|| this.app._get_sprite("res://sprites/madeline/madeline_bangs_0.png");
+		const hairTex = this.app._get_sprite("res://sprites/madeline/madeline_hair.png");
+		if (!this._texReady(bangsTex) || !this._texReady(hairTex)) return null;
+
+		const pxScale = w / 24.0;
+		const localHeadX = anchor[0] * pxScale;
+		const localHeadY = (rect.position.y + rect.size.y) + anchor[1] * pxScale;
+		const cosR = Math.cos(rot);
+		const sinR = Math.sin(rot);
+		const sx = localHeadX * d;
+		const sy = localHeadY * squash;
+		const headWorld = new Vector2(
+			origin.x + sx * cosR - sy * sinR,
+			origin.y + sx * sinR + sy * cosR
+		);
+
+		const now = this._nowMs();
+		let state = this._madelineHair.get(f);
+		if (!state) {
+			state = { nodes: [], initialized: false, lastMs: now };
+			this._madelineHair.set(f, state);
+		}
+
+		const dtSec = clamp((now - state.lastMs) * 0.001, 0.001, 0.05);
+		state.lastMs = now;
+		const step = clamp(dtSec * 60.0, 0.25, 2.5);
+
+		if (!state.initialized || state.nodes.length !== 5 || state.nodes[0].distanceTo(headWorld) > 160.0) {
+			state.nodes = [];
+			for (let i = 0; i < 5; i++) {
+				state.nodes.push(new Vector2(
+					headWorld.x - d * i * 2.4 * pxScale,
+					headWorld.y + i * 1.15 * pxScale
+				));
+			}
+			state.initialized = true;
+		} else {
+			state.nodes[0] = headWorld.clone();
+			const isDashing = f.state === Fighter.St.KICK && f.frame <= 14;
+			const followK = 1.0 - Math.pow(isDashing ? 0.48 : 0.64, step);
+			const waveTime = now * 0.0085;
+			const segMaxDist = 2.55 * pxScale;
+
+			for (let i = 1; i < 5; i++) {
+				const prev = state.nodes[i - 1];
+				let pullX = -d * 2.2 * pxScale - clamp(f.vx * 1.0, -14.0, 14.0);
+				let pullY = 1.15 * pxScale - clamp(f.vy * 0.65, -14.0, 14.0) + Math.sin(waveTime + i * 0.9) * 1.35;
+				if (isDashing) {
+					pullX = -f.dash_dir_x * 2.6 * pxScale;
+					pullY = -f.dash_dir_y * 2.6 * pxScale + 0.5 * pxScale;
+				}
+				const targetX = prev.x + pullX;
+				const targetY = prev.y + pullY;
+				let nx = lerp(state.nodes[i].x, targetX, followK);
+				let ny = lerp(state.nodes[i].y, targetY, followK);
+
+				const dx = nx - prev.x;
+				const dy = ny - prev.y;
+				const dist = Math.hypot(dx, dy);
+				if (dist > segMaxDist && dist > 0.001) {
+					const inv = segMaxDist / dist;
+					nx = prev.x + dx * inv;
+					ny = prev.y + dy * inv;
+				}
+				state.nodes[i].x = nx;
+				state.nodes[i].y = ny;
+			}
+		}
+
+		const fillHex = this._getMadelineHairColor(hairMode, isHit);
+		const outlineHex = "#040000";
+		const bangsBlk = this._getTintedHairPart(bangsTex, outlineHex);
+		const bangsFill = this._getTintedHairPart(bangsTex, fillHex);
+		const hairBlk = this._getTintedHairPart(hairTex, outlineHex);
+		const hairFill = this._getTintedHairPart(hairTex, fillHex);
+
+		const bw = (this._texW(bangsTex) / 16.0) * pxScale;
+		const bh = (this._texH(bangsTex) / 16.0) * pxScale;
+		const bx = -4.0 * pxScale;
+		const by = -3.0 * pxScale;
+
+		// Pass 1: unified 1-Celeste-px black outline behind all hair nodes & bangs
+		this._resetTransform();
+		this.ctx.imageSmoothingEnabled = false;
+		for (let i = 4; i >= 1; i--) {
+			const sz = Math.max(3, Math.round(8 * MADELINE_HAIR_SCALES[i - 1])) * pxScale;
+			const nx = state.nodes[i].x - sz * 0.5;
+			const ny = state.nodes[i].y - sz * 0.5;
+			for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+				this.ctx.drawImage(hairBlk, nx + ox * pxScale, ny + oy * pxScale, sz, sz);
+			}
+		}
+		this._applyTransform(state.nodes[0], rot, new Vector2(d, squash));
+		this.ctx.imageSmoothingEnabled = false;
+		for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+			this.ctx.drawImage(bangsBlk, bx + ox * pxScale, by + oy * pxScale, bw, bh);
+		}
+
+		// Pass 2: colored hair fill
+		this._resetTransform();
+		this.ctx.imageSmoothingEnabled = false;
+		for (let i = 4; i >= 1; i--) {
+			const sz = Math.max(3, Math.round(8 * MADELINE_HAIR_SCALES[i - 1])) * pxScale;
+			const nx = state.nodes[i].x - sz * 0.5;
+			const ny = state.nodes[i].y - sz * 0.5;
+			this.ctx.drawImage(hairFill, nx, ny, sz, sz);
+		}
+		this._applyTransform(state.nodes[0], rot, new Vector2(d, squash));
+		this.ctx.imageSmoothingEnabled = false;
+		this.ctx.drawImage(bangsFill, bx, by, bw, bh);
+		this._resetTransform();
+
+		return {
+			nodes: state.nodes.map((p) => p.clone()),
+			bangsTex,
+			hairTex,
+			pxScale,
+			rot,
+			d,
+			squash,
+			bw,
+			bh,
+			bx,
+			by,
+		};
 	}
 
 	_drawTextureRect(img, rect, modColor = Color.WHITE, pixelated = false) {
@@ -326,10 +614,13 @@ export class Renderer2D {
 			return;
 		}
 		const char_file = c_name.toLowerCase();
-		const tex = this.app._get_sprite(`res://sprites/${char_file}/${char_file}_idle.png`);
+		let tex = this.app._get_sprite(`res://sprites/${char_file}/${char_file}_idle.png`);
 		if (tex) {
-			const img_w = tex.naturalWidth;
-			const img_h = tex.naturalHeight;
+			if (char_file === "madeline") {
+				tex = this._composeMadelinePortraitCanvas(tex, "red");
+			}
+			const img_w = this._texW(tex);
+			const img_h = this._texH(tex);
 			const sc = Math.min(target_r.size.x / img_w, target_r.size.y / img_h);
 			const dw = img_w * sc;
 			const dh = img_h * sc;
@@ -962,6 +1253,26 @@ export class Renderer2D {
 	_sprite_candidates(f) {
 		const s = this._get_state_string(f.state);
 		const out = [];
+		if (f.is_madeline()) {
+			if (f.state === Fighter.St.IDLE) {
+				const idx = Math.floor(this._nowMs() / 130) % 6;
+				out.push(`idle_${idx}`, "idle");
+			} else if (f.state === Fighter.St.WALK) {
+				const idx = Math.floor((Math.abs(f.anim) / TAU) * 6) % 6;
+				out.push(`walk_${idx}`, "walking_1", "walking_2", "walk");
+			} else if (f.state === Fighter.St.JUMP) {
+				out.push(f.vy > 1.0 ? "fall" : "jump", "jump");
+			} else if (f.state === Fighter.St.KICK) {
+				if (Math.abs(f.dash_dir_x) > 0.1) {
+					const dIdx = clamp(Math.floor(f.frame / 4), 0, 3);
+					out.push(`dash_${dIdx}`, "kick");
+				} else if (f.dash_dir_y < 0) {
+					out.push("kick_up", "jump");
+				} else {
+					out.push("kick_down", "fall");
+				}
+			}
+		}
 		if (f.state === Fighter.St.WALK) {
 			const walk_phase = Math.abs(f.anim) % TAU;
 			if (walk_phase < PI) {
@@ -1048,6 +1359,25 @@ export class Renderer2D {
 			for (const g of trail) {
 				const ga = clamp(1.0 - g.age / 12.0, 0.0, 1.0) * 0.45;
 				const gCol = g.col.withAlpha(ga);
+				if (g.hair) {
+					const gh = g.hair;
+					const hairGhost = this._getTintedHairPart(gh.hairTex, g.hairHex);
+					const bangsGhost = this._getTintedHairPart(gh.bangsTex, g.hairHex);
+					this.ctx.save();
+					this.ctx.imageSmoothingEnabled = false;
+					this.ctx.globalAlpha = ga;
+					this._resetTransform();
+					for (let i = 4; i >= 1; i--) {
+						const sz = Math.max(3, Math.round(8 * MADELINE_HAIR_SCALES[i - 1])) * gh.pxScale;
+						const nx = gh.nodes[i].x - sz * 0.5;
+						const ny = gh.nodes[i].y - sz * 0.5;
+						this.ctx.drawImage(hairGhost, nx, ny, sz, sz);
+					}
+					this._applyTransform(gh.nodes[0], gh.rot, new Vector2(gh.d, gh.squash));
+					this.ctx.drawImage(bangsGhost, gh.bx, gh.by, gh.bw, gh.bh);
+					this._resetTransform();
+					this.ctx.restore();
+				}
 				this._applyTransform(g.origin, g.rot, new Vector2(g.d, g.squash));
 				this._drawTextureRect(g.tex, g.rect, gCol, true);
 				this._resetTransform();
@@ -1072,19 +1402,21 @@ export class Renderer2D {
 		const is_hit = f.hit_flash > 0;
 		const char_file = f.char_name.toLowerCase();
 		let tex = null;
+		let candUsed = "idle";
 		if (f.state !== Fighter.St.KNOCKDOWN) {
 			for (const cand of this._sprite_candidates(f)) {
 				tex = this.app._get_sprite(`res://sprites/${char_file}/${char_file}_${cand}.png`);
-				if (tex) break;
+				if (tex) {
+					candUsed = cand;
+					break;
+				}
 			}
 		}
 		let procedural = false;
 		if (!tex) {
 			tex = this.app._get_sprite(`res://sprites/${char_file}/${char_file}_idle.png`);
+			candUsed = "idle";
 			procedural = true;
-		}
-		if (is_madeline && tex) {
-			tex = this._getMadelineTex(tex, hairMode);
 		}
 
 		if (tex) {
@@ -1132,10 +1464,15 @@ export class Renderer2D {
 				origin = new Vector2(fx, fy - lerp(h * 0.5, w * 0.5, fall));
 				rect = new Rect2(-w * 0.5, -h * 0.5, w, h);
 			}
+			let hairSnap = null;
+			if (is_madeline) {
+				hairSnap = this._updateAndDrawMadelineHair(f, candUsed, origin, rot, d, squash, w, rect, hairMode, is_hit);
+			}
 			if (is_madeline && f.state === Fighter.St.KICK && f.frame <= 14 && (f.frame % 2 === 0)) {
 				const trail = this._madelineTrails.get(f);
 				const gCol = hairMode === "pink" ? Color.fromHex("ff77a8") : Color.fromHex("38bdf8");
-				trail.push({ origin, rot, d, squash, tex, rect, col: gCol, age: 0 });
+				const hairHex = hairMode === "pink" ? "#ff77a8" : "#38bdf8";
+				trail.push({ origin, rot, d, squash, tex, rect, col: gCol, hairHex, hair: hairSnap, age: 0 });
 				if (trail.length > 6) trail.shift();
 			}
 			this._applyTransform(origin, rot, new Vector2(d, squash));
@@ -1293,11 +1630,12 @@ export class Renderer2D {
 		let otex = a._get_sprite(boss_path);
 		if (!otex) otex = a._get_sprite(`res://sprites/${cn}/${cn}_idle.png`);
 		if (otex) {
+			if (cn === "madeline") otex = this._composeMadelinePortraitCanvas(otex, "red");
 			const oh = 125.0;
-			const ow = otex.naturalWidth * oh / otex.naturalHeight;
+			const ow = this._texW(otex) * oh / this._texH(otex);
 			const bx = a.W * 0.5 - ow * 0.5;
 			const by = box.position.y - 14.0 - oh;
-			this._drawTextureRect(otex, new Rect2(bx, by, ow, oh));
+			this._drawTextureRect(otex, new Rect2(bx, by, ow, oh), Color.WHITE, cn === "madeline");
 			this._drawRect(new Rect2(bx, by, ow, oh), Color.fromHex("ffd166", 0.6), false, 2.0);
 		}
 
@@ -1564,13 +1902,15 @@ export class Renderer2D {
 						const fp = new Vector2(cx + Math.cos(ang) * rad, cy + Math.sin(ang) * rad);
 						this._drawCircle(fp, 5.0, fi % 2 === 0 ? Color.fromHex("ffd166") : Color.fromHex("ff77a8"));
 					}
-					let mtex = a._get_sprite("res://sprites/madeline/madeline_jump.png") || a._get_sprite("res://sprites/madeline/madeline_idle.png");
+					const mJump = a._get_sprite("res://sprites/madeline/madeline_jump.png");
+					const mtex = mJump || a._get_sprite("res://sprites/madeline/madeline_idle.png");
 					if (mtex) {
-						mtex = this._getMadelineTex(mtex, "pink");
 						const mh = 120.0;
 						const mw = this._texW(mtex) * mh / this._texH(mtex);
 						const lift = Math.sin(k * PI) * 18.0;
-						this._applyTransform(new Vector2(cx, Number(u.home_y ?? owner.y) - lift), 0.0, new Vector2(d, 1.0));
+						const mOrigin = new Vector2(cx, Number(u.home_y ?? owner.y) - lift);
+						this._drawMadelineStaticHair(mOrigin, d, mw, mh, mJump ? "jump" : "idle", "pink");
+						this._applyTransform(mOrigin, 0.0, new Vector2(d, 1.0));
 						this._drawTextureRect(mtex, new Rect2(-mw * 0.5, -mh, mw, mh), Color.WHITE, true);
 						this._resetTransform();
 					}
