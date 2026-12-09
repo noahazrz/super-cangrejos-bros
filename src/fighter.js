@@ -1084,7 +1084,10 @@ export class Fighter {
 						if (kind === "back") this.facing = -this.facing;
 						this.state = St.THROW;
 						this.frame = 0;
-					} else if (p_punch && this.pummel_cd <= 0) {
+					} else if (
+						(p_punch || this.inp.punch || ((this.char_name.toUpperCase() === "PRIETO" || this.char_name.toUpperCase() === "YELLOW") && p_kick))
+						&& this.pummel_cd <= 0
+					) {
 						this.pummel_request = true;
 						this.pummel_cd = this.grab_cfg.pummel_cd ?? 14;
 					}

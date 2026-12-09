@@ -200,6 +200,7 @@ class SuperCangrejosApp {
 		this._padPrevButtons = new Map();
 		this._stick_nav_prev = new Map();
 		this.network_ui = null;
+		this._client_input_queue = [];
 
 		this.stageEl = document.getElementById("stage");
 		this.glCanvas = document.getElementById("gl-canvas");
@@ -440,6 +441,7 @@ class SuperCangrejosApp {
 	}
 
 	_on_network_disconnect() {
+		this._client_input_queue = [];
 		if (this.page === Page.FIGHT || this.page === Page.SELECT || this.page === Page.STAGE_SELECT) {
 			this.page = Page.MODE;
 			this._discord_update_menu();
@@ -1183,6 +1185,7 @@ class SuperCangrejosApp {
 		this.over_timer = 0;
 		this.result_text = "";
 		this.last_state.clear();
+		this._client_input_queue = [];
 		this._update_camera(true);
 		this._play_sfx(["ready"]);
 		this.page = Page.FIGHT;
@@ -1208,6 +1211,14 @@ class SuperCangrejosApp {
 	}
 
 	_step_fight() {
+		const fighting = this.intro <= 45 && !this.round_over;
+		if (NetworkManager.is_online && !NetworkManager.is_host) {
+			if (fighting && Object.keys(this.undertale).length === 0 && Object.keys(this.duel).length === 0) {
+				this.p2.inp = this._read_player_inputs(1, this.p1_keys, this.p1_pad);
+				NetworkManager.send_message({ type: "client_input", inp: this.p2.inp });
+			}
+		}
+
 		if (this.hitstop > 0) {
 			this.hitstop -= 1;
 			return;
@@ -1224,14 +1235,13 @@ class SuperCangrejosApp {
 
 		if (Object.keys(this.duel).length > 0) return;
 
-		const fighting = this.intro <= 45 && !this.round_over;
 		if (fighting) {
 			if (NetworkManager.is_online) {
 				if (NetworkManager.is_host) {
 					this.p1.inp = this._read_player_inputs(1, this.p1_keys, this.p1_pad);
-				} else {
-					this.p2.inp = this._read_player_inputs(1, this.p1_keys, this.p1_pad);
-					NetworkManager.send_message({ type: "client_input", inp: this.p2.inp });
+					if (this._client_input_queue.length > 0) {
+						this.p2.inp = this._client_input_queue.shift();
+					}
 				}
 			} else {
 				this.p1.inp = this._read_player_inputs(1, this.p1_keys, this.p1_pad);
@@ -1289,11 +1299,31 @@ class SuperCangrejosApp {
 				if (!NetworkManager.is_host) this._start_fight();
 				break;
 			case "client_input":
-				if (NetworkManager.is_host && this.p2) this.p2.inp = m.inp;
+				if (NetworkManager.is_host && this.p2 && m.inp && typeof m.inp === "object") {
+					this._enqueue_client_input(m.inp);
+				}
 				break;
 			case "game_state":
 				if (!NetworkManager.is_host) this._apply_game_state(m);
 				break;
+		}
+	}
+
+	_enqueue_client_input(raw) {
+		const norm = {
+			left: Boolean(raw.left), right: Boolean(raw.right),
+			up: Boolean(raw.up), down: Boolean(raw.down),
+			jump: Boolean(raw.jump), punch: Boolean(raw.punch),
+			kick: Boolean(raw.kick), ultimate: Boolean(raw.ultimate),
+			grab: Boolean(raw.grab),
+		};
+		this._client_input_queue.push(norm);
+		while (this._client_input_queue.length > 4) {
+			const dropped = this._client_input_queue.shift();
+			const next = this._client_input_queue[0];
+			for (const k of Object.keys(dropped)) {
+				if (dropped[k]) next[k] = true;
+			}
 		}
 	}
 
@@ -1601,7 +1631,7 @@ class SuperCangrejosApp {
 				f.y = h.y;
 				f.vx = 0.0;
 				f.vy = 0.0;
-				f.on_ground = true;
+				f.on_ground = h.on_ground;
 				f.facing = -h.facing;
 			}
 		}
@@ -1611,6 +1641,8 @@ class SuperCangrejosApp {
 		a.hit_done = true;
 		a.state = Fighter.St.HOLD;
 		a.frame = 0;
+		a.vx = 0.0;
+		a.vy = 0.0;
 		a.pummel_cd = 0;
 		a.grab_target = d;
 		a.hold_timer = Math.floor(Number(a.grab_cfg.hold) + Math.min(d.damage_percent * 0.4, 60.0));
