@@ -18,7 +18,7 @@ import {
 } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
 import { NetworkUI } from "./network_ui.js";
-import { Renderer2D } from "./renderer2d.js?v=hollowknight";
+import { Renderer2D } from "./renderer2d.js?v=hollowknight3";
 import { StageData } from "./stage_data.js";
 import { TouchControls } from "./touch_controls.js";
 
@@ -130,6 +130,32 @@ const KNOWN_SPRITES = new Set([
 	"sprites/hollowknight/hollowknight_kick.png",
 	"sprites/hollowknight/hollowknight_kick_up.png",
 	"sprites/hollowknight/hollowknight_portrait.png",
+	"sprites/hollowknight/hollowknight_slash_0.png",
+	"sprites/hollowknight/hollowknight_slash_1.png",
+	"sprites/hollowknight/hollowknight_slash_2.png",
+	"sprites/hollowknight/hollowknight_slash_3.png",
+	"sprites/hollowknight/hollowknight_slash_4.png",
+	"sprites/hollowknight/hollowknight_slash_5.png",
+	"sprites/hollowknight/hollowknight_slash_6.png",
+	"sprites/hollowknight/hollowknight_slash_7.png",
+	"sprites/hollowknight/hollowknight_slash_8.png",
+	"sprites/hollowknight/hollowknight_slash_9.png",
+	"sprites/hollowknight/hollowknight_slash_10.png",
+	"sprites/hollowknight/hollowknight_slash_11.png",
+	"sprites/hollowknight/hollowknight_slash_12.png",
+	"sprites/hollowknight/hollowknight_slash_13.png",
+	"sprites/hollowknight/hollowknight_slash_14.png",
+	"sprites/hollowknight/hollowknight_slash_15.png",
+	"sprites/hollowknight/hollowknight_slash_down_0.png",
+	"sprites/hollowknight/hollowknight_slash_down_1.png",
+	"sprites/hollowknight/hollowknight_slash_down_2.png",
+	"sprites/hollowknight/hollowknight_slash_down_3.png",
+	"sprites/hollowknight/hollowknight_slash_down_4.png",
+	"sprites/hollowknight/hollowknight_slash_up_0.png",
+	"sprites/hollowknight/hollowknight_slash_up_1.png",
+	"sprites/hollowknight/hollowknight_slash_up_2.png",
+	"sprites/hollowknight/hollowknight_slash_up_3.png",
+	"sprites/hollowknight/hollowknight_slash_up_4.png",
 	"sprites/hollowknight/hollowknight_punch_air_down.png",
 	"sprites/hollowknight/hollowknight_punch_air.png",
 	"sprites/hollowknight/hollowknight_punch_air_up.png",
@@ -293,6 +319,12 @@ class SuperCangrejosApp {
 		this._get_sprite("res://sprites/madeline/madeline_bangs_1.png");
 		this._get_sprite("res://sprites/madeline/madeline_bangs_2.png");
 		this._get_sprite("res://sprites/madeline/madeline_hair.png");
+		// Preload Hollow Knight nail-slash animation frames so the first swing is
+		// fully animated instead of briefly falling back to a static pose.
+		for (let i = 0; i < 16; i++) this._get_sprite(`res://sprites/hollowknight/hollowknight_slash_${i}.png`);
+		for (const p of ["up", "down"]) {
+			for (let i = 0; i < 5; i++) this._get_sprite(`res://sprites/hollowknight/hollowknight_slash_${p}_${i}.png`);
+		}
 
 		NetworkManager.server_disconnected.connect(() => this._on_network_disconnect());
 		NetworkManager.message_received.connect((m) => this._on_net_message(m));
@@ -2393,17 +2425,13 @@ class SuperCangrejosApp {
 
 		if (winner_slot >= 0 && winner_slot <= 1) {
 			const loser = fighters_arr[1 - winner_slot];
-			loser.damage_percent += 60.0;
-			loser.vx = winner_slot === 0 ? 14.0 : -14.0;
-			loser.vy = -10.0;
-			loser.state = Fighter.St.HIT;
-			loser.stun = 30;
-			loser.hit_flash = 12;
-			loser.on_ground = false;
-			this.hitstop = 15;
-			this._play_sfx(this._fx_names(loser, "hurt"));
+			// Duel loser is instantly KO'd: lose one stock and respawn (or end the
+			// round if it was their last stock). Massive damage for good measure.
+			loser.damage_percent = Math.max(loser.damage_percent, 1000.0);
+			this._trigger_ko_blast(loser);
 		} else {
-			for (const f of fighters_arr) f.damage_percent += 30.0;
+			// Draw: both fighters take heavy damage instead of a stock.
+			for (const f of fighters_arr) f.damage_percent = Math.max(f.damage_percent, 500.0);
 			this.hitstop = 8;
 		}
 

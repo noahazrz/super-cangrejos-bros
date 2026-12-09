@@ -1250,6 +1250,25 @@ export class Renderer2D {
 		return "idle";
 	}
 
+	_hollowknight_slash_sprite(f) {
+		// Drive the nail-slash animation from the attack's own timing so the
+		// swing, up-slash and down-slash (pogo) match the hit windows.
+		const dt = f.data();
+		const total = Math.max(1, (dt.startup | 0) + (dt.active | 0) + (dt.recovery | 0));
+		const t = clamp(f.frame / total, 0.0, 0.9999);
+		const st = f.stance;
+		if (st === "up" || st === "air_up") {
+			const n = 5;
+			return `slash_up_${Math.min(n - 1, Math.floor(t * n))}`;
+		}
+		if (st === "down" || st === "crouch" || st === "air_down") {
+			const n = 5;
+			return `slash_down_${Math.min(n - 1, Math.floor(t * n))}`;
+		}
+		const n = 16;
+		return `slash_${Math.min(n - 1, Math.floor(t * n))}`;
+	}
+
 	_sprite_candidates(f) {
 		const s = this._get_state_string(f.state);
 		const out = [];
@@ -1282,6 +1301,9 @@ export class Renderer2D {
 				out.push(`walk_${idx}`, "walking_1", "walking_2", "walk");
 			} else if (f.state === Fighter.St.JUMP) {
 				out.push(f.vy > 1.0 ? "fall" : "jump", "jump");
+			} else if (f.is_attack_state()) {
+				const slash = this._hollowknight_slash_sprite(f);
+				if (slash) out.push(slash);
 			}
 		}
 		if (f.state === Fighter.St.WALK) {
