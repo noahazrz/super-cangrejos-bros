@@ -400,8 +400,8 @@ export class Renderer2D {
 
 			for (let i = 1; i <= MADELINE_HAIR_SCALES.length; i++) {
 				const prev = state.nodes[i - 1];
-				let pullX = -d * 1.6 * pxScale - clamp(f.vx * 1.0, -14.0, 14.0);
-				let pullY = 0.7 * pxScale - clamp(f.vy * 0.65, -14.0, 14.0) + Math.sin(waveTime + i * 0.9) * 1.35;
+				let pullX = -d * 1.6 * pxScale - clamp(f.vx * (pxScale / 7.5), -2.0 * pxScale, 2.0 * pxScale);
+				let pullY = 0.7 * pxScale - clamp(f.vy * 0.65 * (pxScale / 7.5), -2.0 * pxScale, 2.0 * pxScale) + Math.sin(waveTime + i * 0.9) * (0.18 * pxScale);
 				if (isDashing) {
 					pullX = -f.dash_dir_x * 2.0 * pxScale;
 					pullY = -f.dash_dir_y * 2.0 * pxScale + 0.5 * pxScale;
@@ -487,7 +487,8 @@ export class Renderer2D {
 		const ctx = this.ctx;
 		const hasAlpha = modColor.a < 0.999;
 		const isRedTint = modColor.r > 0.9 && modColor.g < 0.5 && modColor.b < 0.5;
-		const isGhostTint = !isRedTint && (modColor.r < 0.95 || modColor.g < 0.95 || modColor.b < 0.95);
+		const cSpread = Math.max(modColor.r, modColor.g, modColor.b) - Math.min(modColor.r, modColor.g, modColor.b);
+		const isGhostTint = !isRedTint && (modColor.r < 0.8 || modColor.g < 0.8 || modColor.b < 0.8) && (cSpread > 0.15 || modColor.r < 0.5);
 		ctx.save();
 		if (pixelated) ctx.imageSmoothingEnabled = false;
 		if (hasAlpha) ctx.globalAlpha = clamp(modColor.a, 0, 1);
@@ -664,7 +665,7 @@ export class Renderer2D {
 		const now = this._nowMs();
 		const bob = Math.sin(now * 0.005) * 4.0;
 		const port_r = new Rect2(card_x + (is_left ? 15.0 : card_w - 200.0), card_y + 35.0 + bob, 185.0, 230.0);
-		this._draw_portrait(c_name, c_col, port_r, !is_left, ready ? Color.WHITE : new Color(0.9, 0.9, 0.95));
+		this._draw_portrait(c_name, c_col, port_r, !is_left, ready ? Color.WHITE : new Color(1, 1, 1, 0.88));
 
 		const info_x = card_x + (is_left ? 210.0 : 20.0);
 		const info_w = 318.0;
@@ -1312,7 +1313,8 @@ export class Renderer2D {
 		const fy = f.y;
 		const d = f.facing;
 		const fall = f.fall_amount();
-		const label_y = fy - 130.0 + fall * 85.0;
+		const is_madeline = f.is_madeline();
+		const label_y = is_madeline ? (fy - 76.0 + fall * 45.0) : (fy - 130.0 + fall * 85.0);
 		const now = this._nowMs();
 
 		if (f.on_ground) {
@@ -1338,7 +1340,6 @@ export class Renderer2D {
 			this._drawRect(bar_r, Color.WHITE, false, 1.0);
 		}
 
-		const is_madeline = f.is_madeline();
 		const hairMode = is_madeline
 			? ((f.buff_timer > 0 || f.dash_charges >= 2) ? "pink" : (f.dash_charges <= 0 ? "cyan" : "red"))
 			: "red";
@@ -1383,16 +1384,16 @@ export class Renderer2D {
 			if (f.state === Fighter.St.KICK && f.frame <= 5) {
 				const ringK = f.frame / 5.0;
 				const ringCol = hairMode === "pink" ? Color.fromHex("ff77a8", 0.75 * (1.0 - ringK)) : Color.fromHex("38bdf8", 0.75 * (1.0 - ringK));
-				this._drawArc(new Vector2(fx, fy - 54.0), 18.0 + ringK * 38.0, 0.0, TAU, ringCol, 3.0);
+				this._drawArc(new Vector2(fx, fy - 28.0), 10.0 + ringK * 24.0, 0.0, TAU, ringCol, 2.5);
 			}
 			if (f.buff_timer > 0) {
 				const auraPulse = 0.5 + 0.5 * Math.sin(now * 0.015);
-				this._drawCircle(new Vector2(fx, fy - 54.0), 46.0 + auraPulse * 6.0, Color.fromHex("ffd166", 0.14));
+				this._drawCircle(new Vector2(fx, fy - 28.0), 26.0 + auraPulse * 4.0, Color.fromHex("ffd166", 0.14));
 				for (let fi = 0; fi < 3; fi++) {
 					const ang = now * 0.005 + fi * (TAU / 3.0);
-					const mx = fx + Math.cos(ang) * 34.0;
-					const my = fy - 56.0 + Math.sin(ang * 1.3) * 18.0;
-					this._drawCircle(new Vector2(mx, my), 3.5, fi % 2 === 0 ? Color.fromHex("ffd166", 0.9) : Color.fromHex("ff77a8", 0.9));
+					const mx = fx + Math.cos(ang) * 20.0;
+					const my = fy - 29.0 + Math.sin(ang * 1.3) * 11.0;
+					this._drawCircle(new Vector2(mx, my), 2.5, fi % 2 === 0 ? Color.fromHex("ffd166", 0.9) : Color.fromHex("ff77a8", 0.9));
 				}
 			}
 		}
@@ -1418,12 +1419,13 @@ export class Renderer2D {
 		}
 
 		if (tex) {
-			let h = 120.0;
+			const baseH = is_madeline ? 60.0 : 120.0;
+			let h = baseH;
 			if (f.char_name.toUpperCase() === "ALBA" && f.crouching()) {
 				h = 60.0;
 			} else if (!procedural && f.state === Fighter.St.CROUCH) {
 				const idle_tex = this.app._get_sprite(`res://sprites/${char_file}/${char_file}_idle.png`);
-				if (idle_tex) h = 120.0 * this._texH(tex) / this._texH(idle_tex);
+				if (idle_tex) h = baseH * this._texH(tex) / this._texH(idle_tex);
 			}
 
 			const w = this._texW(tex) * (h / this._texH(tex));
@@ -1891,21 +1893,21 @@ export class Renderer2D {
 					this._stext("¡PUJU LLAMA AL DUELO FINAL!", 300, 28, Color.fromHex("ffd166", k * 0.9));
 				} else if (kind === "celeste_feather") {
 					const cx = Number(u.home ?? owner.x);
-					const cy = Number(u.home_y ?? owner.y) - 54.0;
-					this._drawCircle(new Vector2(cx, cy), 25.0 + 75.0 * k, Color.fromHex("ffd166", 0.38 * (1.0 - k * 0.4)));
-					this._drawCircle(new Vector2(cx, cy), 14.0 + 48.0 * k, Color.fromHex("ff77a8", 0.48 * (1.0 - k * 0.3)));
+					const cy = Number(u.home_y ?? owner.y) - 28.0;
+					this._drawCircle(new Vector2(cx, cy), 18.0 + 45.0 * k, Color.fromHex("ffd166", 0.38 * (1.0 - k * 0.4)));
+					this._drawCircle(new Vector2(cx, cy), 10.0 + 30.0 * k, Color.fromHex("ff77a8", 0.48 * (1.0 - k * 0.3)));
 					for (let fi = 0; fi < 6; fi++) {
 						const ang = t * 0.25 + fi * (TAU / 6.0);
-						const rad = 52.0 * (1.0 - k * 0.35);
+						const rad = 32.0 * (1.0 - k * 0.35);
 						const fp = new Vector2(cx + Math.cos(ang) * rad, cy + Math.sin(ang) * rad);
-						this._drawCircle(fp, 5.0, fi % 2 === 0 ? Color.fromHex("ffd166") : Color.fromHex("ff77a8"));
+						this._drawCircle(fp, 4.0, fi % 2 === 0 ? Color.fromHex("ffd166") : Color.fromHex("ff77a8"));
 					}
 					const mJump = a._get_sprite("res://sprites/madeline/madeline_jump.png");
 					const mtex = mJump || a._get_sprite("res://sprites/madeline/madeline_idle.png");
 					if (mtex) {
-						const mh = 120.0;
+						const mh = 60.0;
 						const mw = this._texW(mtex) * mh / this._texH(mtex);
-						const lift = Math.sin(k * PI) * 18.0;
+						const lift = Math.sin(k * PI) * 14.0;
 						const mOrigin = new Vector2(cx, Number(u.home_y ?? owner.y) - lift);
 						this._drawMadelineStaticHair(mOrigin, d, mw, mh, mJump ? "jump" : "idle", "pink");
 						this._applyTransform(mOrigin, 0.0, new Vector2(d, 1.0));
@@ -1927,7 +1929,7 @@ export class Renderer2D {
 				const bt = t - cast;
 				const bk = clamp(bt / 24.0, 0.0, 1.0);
 				const cx = Number(u.home ?? owner.x);
-				const cy = Number(u.home_y ?? owner.y) - 54.0;
+				const cy = Number(u.home_y ?? owner.y) - 28.0;
 				const reach = Number(cfg.reach ?? 170.0);
 				const r = 30.0 + reach * bk;
 				this._drawArc(new Vector2(cx, cy), r, 0.0, TAU, Color.fromHex("ffd166", 0.9 * (1.0 - bk)), 5.0);
