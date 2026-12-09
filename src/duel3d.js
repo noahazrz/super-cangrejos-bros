@@ -1,5 +1,6 @@
 import { Color, PI, Signal, TAU, Vector2, clamp, isTouchDevice, lerp, wrapf } from "./core.js";
 import { getConnectedGamepads, isMouseButtonPressed } from "./input_manager.js";
+import { stagePoint } from "./stage_point.js";
 
 const MOVE_SPEED = 6.5;
 const TURN_SPEED = 2.6;
@@ -339,10 +340,7 @@ export class Duel3D {
 	}
 
 	_clientToLogical(clientX, clientY) {
-		const rect = this.stageEl.getBoundingClientRect();
-		const x = ((clientX - rect.left) / Math.max(rect.width, 1)) * 1152.0;
-		const y = ((clientY - rect.top) / Math.max(rect.height, 1)) * 648.0;
-		return new Vector2(x, y);
+		return stagePoint(this.stageEl, clientX, clientY);
 	}
 
 	_box(pos, size, col) {

@@ -364,16 +364,26 @@ body {
 	text-align: center;
 }
 
-@media (orientation: portrait) and (pointer: coarse) {
-	body::after {
-		content: "↻ Gira el móvil para jugar mejor";
-		position: fixed;
-		left: 0;
-		right: 0;
-		bottom: 12%;
-		text-align: center;
-		color: #ffd166;
-		font-weight: 600;
-		pointer-events: none;
+/* Size the stage from the real app box: vh/vw are unreliable in iOS home-screen apps */
+@supports (width: 1cqw) {
+	#app {
+		container-type: size;
+	}
+	#stage {
+		flex-shrink: 0;
+		width: min(100cqw, calc(100cqh * 16 / 9));
+		height: min(100cqh, calc(100cqw * 9 / 16));
+	}
+
+	/* Portrait phone: draw the game sideways so it fills the screen (not while typing online) */
+	@media (orientation: portrait) and (pointer: coarse) {
+		#stage:not(:has(.net-overlay)) {
+			--rotated: 1;
+			width: min(100cqh, calc(100cqw * 16 / 9));
+			height: min(100cqw, calc(100cqh * 9 / 16));
+			max-width: none;
+			max-height: none;
+			transform: rotate(90deg);
+		}
 	}
 }

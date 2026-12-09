@@ -1,6 +1,7 @@
 import { Color, TAU, Vector2, isTouchDevice } from "./core.js";
 import { setVirtualKey } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
+import { stagePoint } from "./stage_point.js";
 
 const FORCE_SHOW = false;
 const BASE_W = 1152.0;
@@ -99,10 +100,7 @@ export class TouchControls {
 	}
 
 	_clientToLogical(clientX, clientY) {
-		const rect = this.stageEl.getBoundingClientRect();
-		const x = ((clientX - rect.left) / Math.max(rect.width, 1)) * BASE_W;
-		const y = ((clientY - rect.top) / Math.max(rect.height, 1)) * BASE_H;
-		return new Vector2(x, y);
+		return stagePoint(this.stageEl, clientX, clientY);
 	}
 
 	_page() {

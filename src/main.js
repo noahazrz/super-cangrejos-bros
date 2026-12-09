@@ -5,7 +5,7 @@ import {
 	isTouchDevice, isValidIntString, lerp, randfRange, resPath,
 } from "./core.js";
 import { DiscordRPC } from "./discord_rpc.js";
-import { Duel3D } from "./duel3d.js";
+import { Duel3D } from "./duel3d.js?v=ios1";
 import { Fighter } from "./fighter.js?v=hollowknight8";
 import {
 	ACTION_ORDER, DEFAULT_P1_KEYS, DEFAULT_P1_PAD, DEFAULT_P2_KEYS, DEFAULT_P2_PAD,
@@ -20,7 +20,8 @@ import { NetworkManager } from "./network_manager.js";
 import { NetworkUI } from "./network_ui.js?v=mobile1";
 import { Renderer2D } from "./renderer2d.js?v=mobile1";
 import { StageData } from "./stage_data.js";
-import { TouchControls } from "./touch_controls.js?v=mobile1";
+import { stagePoint } from "./stage_point.js";
+import { TouchControls } from "./touch_controls.js?v=ios1";
 
 const W = 1152.0;
 const H = 648.0;
@@ -476,10 +477,7 @@ class SuperCangrejosApp {
 			this.audio.unlock();
 			setMouseButton(e.button, true);
 			if (this.page !== Page.FIGHT && this.page !== Page.ONLINE_UI) {
-				const rect = this.gameCanvas.getBoundingClientRect();
-				const lx = ((e.clientX - rect.left) / Math.max(rect.width, 1)) * W;
-				const ly = ((e.clientY - rect.top) / Math.max(rect.height, 1)) * H;
-				this._handlePointerMenuClick(new Vector2(lx, ly));
+				this._handlePointerMenuClick(stagePoint(this.gameCanvas, e.clientX, e.clientY));
 			} else if (this.page === Page.FIGHT && this.round_over && this.over_timer > 60) {
 				this._on_confirm(1);
 			}
