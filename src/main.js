@@ -6,7 +6,7 @@ import {
 } from "./core.js";
 import { DiscordRPC } from "./discord_rpc.js";
 import { Duel3D } from "./duel3d.js";
-import { Fighter } from "./fighter.js?v=hollowknight5";
+import { Fighter } from "./fighter.js?v=hollowknight6";
 import {
 	ACTION_ORDER, DEFAULT_P1_KEYS, DEFAULT_P1_PAD, DEFAULT_P2_KEYS, DEFAULT_P2_PAD,
 	InputManager, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y,
@@ -18,7 +18,7 @@ import {
 } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
 import { NetworkUI } from "./network_ui.js";
-import { Renderer2D } from "./renderer2d.js?v=hollowknight5";
+import { Renderer2D } from "./renderer2d.js?v=hollowknight6";
 import { StageData } from "./stage_data.js";
 import { TouchControls } from "./touch_controls.js";
 
@@ -160,6 +160,11 @@ const KNOWN_SPRITES = new Set([
 	"sprites/hollowknight/hollowknight_slash_up_2.png",
 	"sprites/hollowknight/hollowknight_slash_up_3.png",
 	"sprites/hollowknight/hollowknight_slash_up_4.png",
+	"sprites/hollowknight/hollowknight_double_jump_0.png",
+	"sprites/hollowknight/hollowknight_double_jump_1.png",
+	"sprites/hollowknight/hollowknight_double_jump_2.png",
+	"sprites/hollowknight/hollowknight_double_jump_3.png",
+	"sprites/hollowknight/hollowknight_double_jump_4.png",
 	"sprites/hollowknight/hollowknight_punch_air_down.png",
 	"sprites/hollowknight/hollowknight_punch_air.png",
 	"sprites/hollowknight/hollowknight_punch_air_up.png",
@@ -331,6 +336,8 @@ class SuperCangrejosApp {
 		}
 		// Preload the dash-slash impact flash shown when the Knight connects.
 		for (let i = 0; i < 9; i++) this._get_sprite(`res://sprites/hollowknight/hollowknight_dash_slash_effect_${i}.png`);
+		// Preload the brief Monarch-Wings double-jump flourish.
+		for (let i = 0; i < 5; i++) this._get_sprite(`res://sprites/hollowknight/hollowknight_double_jump_${i}.png`);
 
 		NetworkManager.server_disconnected.connect(() => this._on_network_disconnect());
 		NetworkManager.message_received.connect((m) => this._on_net_message(m));
@@ -1516,6 +1523,7 @@ class SuperCangrejosApp {
 			ch: f.charging ? 1 : 0, ct: Math.round(f.kick_charge_time * 100) / 100,
 			inv: f.invulnerable_timer | 0, hf: f.hit_flash | 0,
 			hfx: f.hit_slash_fx | 0, hfxs: f.hit_slash_fx_stance,
+			djfx: f.double_jump_fx | 0,
 			dc: f.dash_charges | 0,
 			ddx: Math.round(f.dash_dir_x * 100) / 100,
 			ddy: Math.round(f.dash_dir_y * 100) / 100,
@@ -1558,6 +1566,7 @@ class SuperCangrejosApp {
 		if (d.inv !== undefined) f.invulnerable_timer = d.inv | 0;
 		if (d.hfx !== undefined) f.hit_slash_fx = d.hfx | 0;
 		if (d.hfxs !== undefined) f.hit_slash_fx_stance = String(d.hfxs);
+		if (d.djfx !== undefined) f.double_jump_fx = d.djfx | 0;
 		if (d.dc !== undefined) f.dash_charges = d.dc | 0;
 		if (d.ddx !== undefined) f.dash_dir_x = Number(d.ddx);
 		if (d.ddy !== undefined) f.dash_dir_y = Number(d.ddy);

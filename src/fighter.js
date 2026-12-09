@@ -436,6 +436,7 @@ export class Fighter {
 		this.pogo_flash = 0;
 		this.hit_slash_fx = 0;
 		this.hit_slash_fx_stance = "stand";
+		this.double_jump_fx = 0;
 		this.hit_done = false;
 		this.anim = 0.0;
 		this.color = Color.WHITE;
@@ -563,6 +564,7 @@ export class Fighter {
 		this.pogo_flash = 0;
 		this.hit_slash_fx = 0;
 		this.hit_slash_fx_stance = "stand";
+		this.double_jump_fx = 0;
 		this.hit_done = false;
 		this.on_ground = false;
 		this.jumps_left = this.max_jumps;
@@ -978,6 +980,7 @@ export class Fighter {
 		if (this.hit_flash > 0) this.hit_flash -= 1;
 		if (this.pogo_flash > 0) this.pogo_flash -= 1;
 		if (this.hit_slash_fx > 0) this.hit_slash_fx -= 1;
+		if (this.double_jump_fx > 0) this.double_jump_fx -= 1;
 		if (this.state !== St.HIT && this.stun > 0) this.stun = 0;
 		if (this.ko_flash_timer > 0) this.ko_flash_timer -= 1;
 		if (this.buff_timer > 0) this.buff_timer -= 1;
@@ -1208,6 +1211,8 @@ export class Fighter {
 					this.jumps_left -= 1;
 					this.air_attacked = false;
 					this.frame = 0;
+					// Brief Monarch-Wings flourish on the Knight's second jump.
+					if (this.is_hollowknight()) this.double_jump_fx = 10;
 					if (dirx !== 0) {
 						this.vx = dirx * eff_spd * (this.dashing ? 1.3 : 1.0);
 					}

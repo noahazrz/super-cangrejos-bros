@@ -1,5 +1,5 @@
 import { Color, PI, Rect2, TAU, Vector2, clamp, isValidIntString, lerp } from "./core.js";
-import { Fighter } from "./fighter.js?v=hollowknight5";
+import { Fighter } from "./fighter.js?v=hollowknight6";
 import { InputManager } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
 
@@ -1272,8 +1272,9 @@ export class Renderer2D {
 	}
 
 	_draw_hit_slash_fx(f) {
-		// Brief slash flash played on every connecting attack. The sprite is
-		// rotated upright, drifts in the strike direction and fades out smoothly.
+		// Brief slash flash played on every connecting attack. The art faces
+		// left, so it is mirrored/rotated to match the strike direction, drifts
+		// outward and fades smoothly.
 		if (!f || f.hit_slash_fx <= 0) return;
 		const total = 12;
 		const t = clamp((total - f.hit_slash_fx) / total, 0.0, 0.9999);
@@ -1281,15 +1282,26 @@ export class Renderer2D {
 		const tex = this.app._get_sprite(`res://sprites/hollowknight/hollowknight_dash_slash_effect_${frame}.png`);
 		if (!tex) return;
 
-		// Keep the long axis vertical (rotated 90 degrees).
-		const long_side = 170.0 * (f.is_madeline() ? 0.6 : 1.0);
-		const w = long_side;
-		const h = long_side * this._texH(tex) / this._texW(tex);
+		// Long axis of the source art runs horizontally and its cutting edge
+		// faces left. Mirror it for rightward strikes and rotate it upright for
+		// vertical strikes so the flash always points where the hit landed.
 		const st = String(f.hit_slash_fx_stance || f.stance || "stand");
 		let dir_x = f.facing;
 		let dir_y = 0.0;
 		if (st === "up" || st === "air_up") { dir_x = 0.0; dir_y = -1.0; }
-		else if (st === "down" || st === "air_down") { dir_x = 0.0; dir_y = 1.0; }
+		else if (st === "down" || st === "air_down" || (st === "crouch" && f.is_hollowknight())) { dir_x = 0.0; dir_y = 1.0; }
+
+		let rot = 0.0;
+		let flip = 1.0;
+		if (dir_y !== 0.0) {
+			rot = dir_y < 0.0 ? PI * 0.5 : -PI * 0.5;
+		} else if (dir_x >= 0.0) {
+			flip = -1.0;
+		}
+
+		const long_side = 150.0 * (f.is_madeline() ? 0.6 : 1.0);
+		const w = long_side;
+		const h = long_side * this._texH(tex) / this._texW(tex);
 
 		let base_x = f.x + dir_x * 30.0;
 		let base_y = st === "crouch" ? (f.y - 38.0) : (f.y - 62.0);
@@ -1301,7 +1313,7 @@ export class Renderer2D {
 		const origin = new Vector2(base_x + dir_x * travel, base_y + dir_y * travel);
 		const alpha = clamp(Math.pow(1.0 - t, 1.6), 0.0, 1.0);
 		const grow = 1.0 + t * 0.35;
-		this._applyTransform(origin, PI * 0.5, new Vector2(grow, grow));
+		this._applyTransform(origin, rot, new Vector2(grow * flip, grow));
 		this._drawTextureRect(tex, new Rect2(-w * 0.5, -h * 0.5, w, h), Color.WHITE.withAlpha(alpha));
 		this._resetTransform();
 	}
@@ -1337,6 +1349,12 @@ export class Renderer2D {
 				const idx = Math.floor((Math.abs(f.anim) / TAU) * 6) % 6;
 				out.push(`walk_${idx}`, "walking_1", "walking_2", "walk");
 			} else if (f.state === Fighter.St.JUMP) {
+				// Show the Monarch-Wings flourish for a few frames after the
+				// second jump, then settle back into the normal jump/fall pose.
+				if (f.double_jump_fx > 0) {
+					const idx = clamp(Math.floor((10 - f.double_jump_fx) / 2), 0, 4);
+					out.push(`double_jump_${idx}`);
+				}
 				out.push(f.vy > 1.0 ? "fall" : "jump", "jump");
 			} else if (f.is_attack_state()) {
 				const slash = this._hollowknight_slash_sprite(f);
@@ -1502,6 +1520,11 @@ export class Renderer2D {
 			if (f.char_name.toUpperCase() === "ALBA" && f.crouching()) {
 				h = 60.0;
 			} else if (!procedural && f.state === Fighter.St.CROUCH) {
+				const idle_tex = this.app._get_sprite(`res://sprites/${char_file}/${char_file}_idle.png`);
+				if (idle_tex) h = baseH * this._texH(tex) / this._texH(idle_tex);
+			} else if (!procedural && candUsed.startsWith("double_jump")) {
+				// Taller crop includes the spread wings; keep the same pixel
+				// scale so the body stays the same size and the wings sit above.
 				const idle_tex = this.app._get_sprite(`res://sprites/${char_file}/${char_file}_idle.png`);
 				if (idle_tex) h = baseH * this._texH(tex) / this._texH(idle_tex);
 			}
