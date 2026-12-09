@@ -1,5 +1,5 @@
 import { Color, PI, Rect2, TAU, Vector2, clamp, isValidIntString, lerp } from "./core.js";
-import { Fighter } from "./fighter.js?v=hollowknight4";
+import { Fighter } from "./fighter.js?v=hollowknight5";
 import { InputManager } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
 
@@ -1087,8 +1087,8 @@ export class Renderer2D {
 		this._draw_world_stage();
 		this._draw_fighter(a.p2);
 		this._draw_fighter(a.p1);
-		this._draw_hollowknight_hit_fx(a.p2);
-		this._draw_hollowknight_hit_fx(a.p1);
+		this._draw_hit_slash_fx(a.p2);
+		this._draw_hit_slash_fx(a.p1);
 		this._draw_ultimates();
 
 		for (const b of a.blast_effects) {
@@ -1271,35 +1271,37 @@ export class Renderer2D {
 		return `slash_${Math.min(n - 1, Math.floor(t * n))}`;
 	}
 
-	_draw_hollowknight_hit_fx(f) {
-		// Brief wide slash flash played when the Knight's nail connects, so the
-		// attack reads clearly on impact.
-		if (!f || !f.is_hollowknight() || f.hk_slash_fx <= 0) return;
+	_draw_hit_slash_fx(f) {
+		// Brief slash flash played on every connecting attack. The sprite is
+		// rotated upright, drifts in the strike direction and fades out smoothly.
+		if (!f || f.hit_slash_fx <= 0) return;
 		const total = 12;
-		const t = clamp((total - f.hk_slash_fx) / total, 0.0, 0.9999);
+		const t = clamp((total - f.hit_slash_fx) / total, 0.0, 0.9999);
 		const frame = 2 + Math.min(6, Math.floor(t * 7));
 		const tex = this.app._get_sprite(`res://sprites/hollowknight/hollowknight_dash_slash_effect_${frame}.png`);
 		if (!tex) return;
-		const h = 54.0;
-		const w = h * this._texW(tex) / this._texH(tex);
-		const d = f.facing;
-		const st = String(f.hk_slash_fx_stance || f.stance || "stand");
-		let origin;
-		let rot = 0.0;
-		let sc = new Vector2(d, 1.0);
-		if (st === "up" || st === "air_up") {
-			origin = new Vector2(f.x, f.y - 110.0);
-			rot = -PI * 0.5;
-			sc = new Vector2(1.0, 1.0);
-		} else if (st === "down" || st === "crouch" || st === "air_down") {
-			origin = new Vector2(f.x, f.y - 20.0);
-			rot = PI * 0.5;
-			sc = new Vector2(1.0, 1.0);
-		} else {
-			origin = new Vector2(f.x + d * 48.0, f.y - 62.0);
-		}
-		const alpha = clamp(f.hk_slash_fx / 5.0, 0.0, 1.0);
-		this._applyTransform(origin, rot, sc);
+
+		// Keep the long axis vertical (rotated 90 degrees).
+		const long_side = 170.0 * (f.is_madeline() ? 0.6 : 1.0);
+		const w = long_side;
+		const h = long_side * this._texH(tex) / this._texW(tex);
+		const st = String(f.hit_slash_fx_stance || f.stance || "stand");
+		let dir_x = f.facing;
+		let dir_y = 0.0;
+		if (st === "up" || st === "air_up") { dir_x = 0.0; dir_y = -1.0; }
+		else if (st === "down" || st === "air_down") { dir_x = 0.0; dir_y = 1.0; }
+
+		let base_x = f.x + dir_x * 30.0;
+		let base_y = st === "crouch" ? (f.y - 38.0) : (f.y - 62.0);
+		if (dir_y < 0.0) { base_x = f.x; base_y = f.y - 106.0; }
+		else if (dir_y > 0.0) { base_x = f.x; base_y = f.y - 12.0; }
+
+		// Drift toward the strike direction and fade with a smooth curve.
+		const travel = 8.0 + t * 30.0;
+		const origin = new Vector2(base_x + dir_x * travel, base_y + dir_y * travel);
+		const alpha = clamp(Math.pow(1.0 - t, 1.6), 0.0, 1.0);
+		const grow = 1.0 + t * 0.35;
+		this._applyTransform(origin, PI * 0.5, new Vector2(grow, grow));
 		this._drawTextureRect(tex, new Rect2(-w * 0.5, -h * 0.5, w, h), Color.WHITE.withAlpha(alpha));
 		this._resetTransform();
 	}

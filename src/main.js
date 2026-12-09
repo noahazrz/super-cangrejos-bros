@@ -6,7 +6,7 @@ import {
 } from "./core.js";
 import { DiscordRPC } from "./discord_rpc.js";
 import { Duel3D } from "./duel3d.js";
-import { Fighter } from "./fighter.js?v=hollowknight4";
+import { Fighter } from "./fighter.js?v=hollowknight5";
 import {
 	ACTION_ORDER, DEFAULT_P1_KEYS, DEFAULT_P1_PAD, DEFAULT_P2_KEYS, DEFAULT_P2_PAD,
 	InputManager, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y,
@@ -18,7 +18,7 @@ import {
 } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
 import { NetworkUI } from "./network_ui.js";
-import { Renderer2D } from "./renderer2d.js?v=hollowknight4";
+import { Renderer2D } from "./renderer2d.js?v=hollowknight5";
 import { StageData } from "./stage_data.js";
 import { TouchControls } from "./touch_controls.js";
 
@@ -1515,7 +1515,7 @@ class SuperCangrejosApp {
 			d: f.damage_percent, st: f.stocks, fa: f.facing, u: f.ult_charge, stn: f.stance,
 			ch: f.charging ? 1 : 0, ct: Math.round(f.kick_charge_time * 100) / 100,
 			inv: f.invulnerable_timer | 0, hf: f.hit_flash | 0,
-			hfx: f.hk_slash_fx | 0, hfxs: f.hk_slash_fx_stance,
+			hfx: f.hit_slash_fx | 0, hfxs: f.hit_slash_fx_stance,
 			dc: f.dash_charges | 0,
 			ddx: Math.round(f.dash_dir_x * 100) / 100,
 			ddy: Math.round(f.dash_dir_y * 100) / 100,
@@ -1556,8 +1556,8 @@ class SuperCangrejosApp {
 		f.charging = Boolean(d.ch);
 		f.kick_charge_time = Number(d.ct || 0);
 		if (d.inv !== undefined) f.invulnerable_timer = d.inv | 0;
-		if (d.hfx !== undefined) f.hk_slash_fx = d.hfx | 0;
-		if (d.hfxs !== undefined) f.hk_slash_fx_stance = String(d.hfxs);
+		if (d.hfx !== undefined) f.hit_slash_fx = d.hfx | 0;
+		if (d.hfxs !== undefined) f.hit_slash_fx_stance = String(d.hfxs);
 		if (d.dc !== undefined) f.dash_charges = d.dc | 0;
 		if (d.ddx !== undefined) f.dash_dir_x = Number(d.ddx);
 		if (d.ddy !== undefined) f.dash_dir_y = Number(d.ddy);
@@ -1648,11 +1648,9 @@ class SuperCangrejosApp {
 			a.pogo_flash = 12;
 		}
 
-		// Flash the wide dash-slash effect whenever the Knight's nail connects.
-		if (a.is_hollowknight()) {
-			a.hk_slash_fx = 12;
-			a.hk_slash_fx_stance = a.stance;
-		}
+		// Flash the slash effect on every connecting attack.
+		a.hit_slash_fx = 12;
+		a.hit_slash_fx_stance = a.stance;
 
 		let raw_dmg = Number(atk.dmg ?? 6);
 		if (a.buff_timer > 0) raw_dmg *= 1.8;
@@ -1737,6 +1735,8 @@ class SuperCangrejosApp {
 					const dmg = this._scale_damage(a, d, Number(a.grab_cfg.pummel_dmg ?? 2.0));
 					d.damage_percent += dmg;
 					d.hit_flash = 8;
+					a.hit_slash_fx = 12;
+					a.hit_slash_fx_stance = "stand";
 					a.add_ult_charge(dmg);
 					this.hitstop = 3;
 					this._play_sfx([...this._fx_names(d, "hurt"), ...this._fx_names(d, "hit")]);
@@ -1808,6 +1808,8 @@ class SuperCangrejosApp {
 		a.add_ult_charge(dmg);
 		a.release_grab(false);
 		this.hitstop = 8;
+		a.hit_slash_fx = 12;
+		a.hit_slash_fx_stance = "stand";
 
 		const pct = d.damage_percent;
 		const launch_mult = (0.65 + pct * 0.013 + pct * pct * 3.5e-5) / Math.max(d.weight, 0.4);
