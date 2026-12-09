@@ -1,5 +1,5 @@
 import { Color, PI, Rect2, TAU, Vector2, clamp, isValidIntString, lerp } from "./core.js";
-import { Fighter } from "./fighter.js?v=hollowknight7";
+import { Fighter } from "./fighter.js?v=hollowknight8";
 import { InputManager } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
 
@@ -1366,8 +1366,8 @@ export class Renderer2D {
 				// second jump, then settle back into the normal jump/fall pose.
 				if (f.double_jump_fx > 0) {
 					// Wings stay spread (frames 0-1) for most of the flourish, then fold.
-					const age = 26 - f.double_jump_fx;
-					const idx = age < 7 ? 0 : (age < 15 ? 1 : (age < 19 ? 2 : (age < 23 ? 3 : 4)));
+					const age = 52 - f.double_jump_fx;
+					const idx = age < 14 ? 0 : (age < 30 ? 1 : (age < 38 ? 2 : (age < 46 ? 3 : 4)));
 					out.push(`double_jump_${idx}`);
 				}
 				out.push(f.vy > 1.0 ? "fall" : "jump", "jump");

@@ -6,7 +6,7 @@ import {
 } from "./core.js";
 import { DiscordRPC } from "./discord_rpc.js";
 import { Duel3D } from "./duel3d.js";
-import { Fighter } from "./fighter.js?v=hollowknight7";
+import { Fighter } from "./fighter.js?v=hollowknight8";
 import {
 	ACTION_ORDER, DEFAULT_P1_KEYS, DEFAULT_P1_PAD, DEFAULT_P2_KEYS, DEFAULT_P2_PAD,
 	InputManager, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y,
@@ -18,7 +18,7 @@ import {
 } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
 import { NetworkUI } from "./network_ui.js";
-import { Renderer2D } from "./renderer2d.js?v=hollowknight7";
+import { Renderer2D } from "./renderer2d.js?v=hollowknight8";
 import { StageData } from "./stage_data.js";
 import { TouchControls } from "./touch_controls.js";
 
@@ -1658,7 +1658,7 @@ class SuperCangrejosApp {
 		}
 
 		// Flash the slash effect on every connecting attack.
-		a.hit_slash_fx = 12;
+		a.hit_slash_fx = a.is_hollowknight() ? 12 : 0;
 		a.hit_slash_fx_stance = a.stance;
 
 		let raw_dmg = Number(atk.dmg ?? 6);
@@ -1744,7 +1744,7 @@ class SuperCangrejosApp {
 					const dmg = this._scale_damage(a, d, Number(a.grab_cfg.pummel_dmg ?? 2.0));
 					d.damage_percent += dmg;
 					d.hit_flash = 8;
-					a.hit_slash_fx = 12;
+					a.hit_slash_fx = a.is_hollowknight() ? 12 : 0;
 					a.hit_slash_fx_stance = "stand";
 					a.add_ult_charge(dmg);
 					this.hitstop = 3;
@@ -1817,7 +1817,7 @@ class SuperCangrejosApp {
 		a.add_ult_charge(dmg);
 		a.release_grab(false);
 		this.hitstop = 8;
-		a.hit_slash_fx = 12;
+		a.hit_slash_fx = a.is_hollowknight() ? 12 : 0;
 		a.hit_slash_fx_stance = "stand";
 
 		const pct = d.damage_percent;
