@@ -116,6 +116,7 @@ export class Fighter {
 		CYAN: { reach: 62.0, startup: 5, throw_mult: 1.0, hold: 70 },
 		DEDIN: { reach: 66.0, startup: 5, throw_mult: 1.0, hold: 70 },
 		PUJU: { reach: 60.0, startup: 5, throw_mult: 1.0, hold: 65 },
+		MADELINE: { reach: 56.0, startup: 5, throw_mult: 1.0, hold: 65 },
 	};
 
 	static grab_stats_for(c_name) {
@@ -143,6 +144,7 @@ export class Fighter {
 		CYAN: { walk_speed: 4.3, jump_v: -14.6, double_jump_v: -13.6, weight: 0.96, ult_damage_needed: 100.0, ult_gain_mult: 1.0 },
 		DEDIN: { walk_speed: 5.2, jump_v: -15.5, double_jump_v: -14.6, weight: 0.78, ult_damage_needed: 105.0, ult_gain_mult: 1.15 },
 		PUJU: { walk_speed: 5.0, jump_v: -15.0, double_jump_v: -13.8, weight: 0.9, ult_damage_needed: 80.0, ult_gain_mult: 1.2 },
+		MADELINE: { walk_speed: 4.9, jump_v: -14.8, double_jump_v: -13.8, max_jumps: 2, weight: 0.86, ult_damage_needed: 95.0, ult_gain_mult: 1.1 },
 	};
 
 	static base_stats() {
@@ -229,6 +231,23 @@ export class Fighter {
 			Fighter.tweak(m, "kick", "air_side", { startup: 4, active: 6, recovery: 8, dmg: 10, push: 9.0 });
 			Fighter.tweak(m, "kick", "air_up", { startup: 4, active: 5, recovery: 8, dmg: 12, push: 11.5 });
 			Fighter.tweak(m, "kick", "air_down", { startup: 4, active: 6, recovery: 8, dmg: 12, push: 10.0, air_vy: 8.0 });
+		} else if (key === "MADELINE") {
+			Fighter.tweak(m, "punch", "stand", { startup: 3, active: 3, recovery: 7, dmg: 6, reach: 60.0, push: 5.5 });
+			Fighter.tweak(m, "punch", "side", { startup: 3, active: 3, recovery: 7, dmg: 6, reach: 60.0, push: 5.5 });
+			Fighter.tweak(m, "punch", "up", { startup: 4, active: 4, recovery: 8, dmg: 9, reach: 52.0, push: 8.0 });
+			Fighter.tweak(m, "punch", "crouch", { startup: 3, active: 3, recovery: 6, dmg: 6, reach: 54.0, push: 5.0 });
+			Fighter.tweak(m, "punch", "down", { startup: 3, active: 3, recovery: 6, dmg: 6, reach: 54.0, push: 5.0 });
+
+			const dashBase = { startup: 2, active: 11, recovery: 4, dmg: 10, stun: 16, reach: 68.0, hy: -96.0, hh: 76.0, push: 9.5 };
+			Fighter.tweak(m, "kick", "stand", dashBase);
+			Fighter.tweak(m, "kick", "side", dashBase);
+			Fighter.tweak(m, "kick", "air", dashBase);
+			Fighter.tweak(m, "kick", "air_side", dashBase);
+			Fighter.tweak(m, "kick", "up", { ...dashBase, dmg: 11, stun: 18, reach: 56.0, hy: -120.0, hh: 96.0, push: 10.5 });
+			Fighter.tweak(m, "kick", "air_up", { ...dashBase, dmg: 11, stun: 18, reach: 56.0, hy: -120.0, hh: 96.0, push: 10.5 });
+			Fighter.tweak(m, "kick", "crouch", { ...dashBase, stun: 17, reach: 62.0, hy: -74.0, hh: 74.0, push: 9.0, knockdown: true });
+			Fighter.tweak(m, "kick", "down", { ...dashBase, stun: 17, reach: 62.0, hy: -74.0, hh: 74.0, push: 9.0, knockdown: true });
+			Fighter.tweak(m, "kick", "air_down", { ...dashBase, stun: 17, reach: 62.0, hy: -74.0, hh: 74.0, push: 9.0, knockdown: true });
 		}
 		return m;
 	}
@@ -278,6 +297,10 @@ export class Fighter {
 			case "DEDIN":
 				role = "VELOZ / LÍNEA RECTA";
 				desc = "Muy ligero y frágil (peso 0.78), pero con velocidad extrema (5.2), ataques vertiginosos y gran alcance lineal arriba/abajo.";
+				break;
+			case "MADELINE":
+				role = "ESCALADORA / CELESTE DASH";
+				desc = "Dash direccional en 8 direcciones con PATADA (se recarga al tocar el suelo). ¡Pulsa SALTO al dashear para Wavedash!";
 				break;
 		}
 
@@ -346,6 +369,15 @@ export class Fighter {
 					duration: 600,
 					rider: false,
 				};
+			case "MADELINE":
+				return {
+					...Fighter.ULT_DEFAULT,
+					kind: "celeste_feather", title: "¡PLUMA DORADA: DOBLE DASH!",
+					cast: 26,
+					buff_duration: 660,
+					reach: 170.0,
+					rider: false,
+				};
 			default:
 				return {};
 		}
@@ -393,6 +425,10 @@ export class Fighter {
 		this.max_kick_charge = 10.0;
 		this.kick_charge_damage_mult = 1.0;
 		this.charging = false;
+
+		this.dash_charges = 1;
+		this.dash_dir_x = 0.0;
+		this.dash_dir_y = 0.0;
 
 		this.walk_speed = 4.2;
 		this.jump_v = -14.5;
@@ -491,11 +527,53 @@ export class Fighter {
 		this.charging = false;
 		this.kick_charge_time = 0.0;
 		this.kick_charge_damage_mult = 1.0;
+		this.dash_charges = this.max_dash_charges();
+		this.dash_dir_x = 0.0;
+		this.dash_dir_y = 0.0;
 		this.special_request = false;
 		this.special_cooldown = 0;
 		this.command_buffer.length = 0;
 		this.command_buffer_frames.length = 0;
 		this.command_facing = this.facing;
+	}
+
+	max_dash_charges() {
+		return this.char_name.toUpperCase() === "MADELINE" && this.buff_timer > 0 ? 2 : 1;
+	}
+
+	is_madeline() {
+		return this.char_name.toUpperCase() === "MADELINE";
+	}
+
+	_start_madeline_dash(grounded) {
+		this.dash_charges = Math.max(0, this.dash_charges - 1);
+		let dx = (this.inp.right ? 1 : 0) - (this.inp.left ? 1 : 0);
+		let dy = (this.inp.down ? 1 : 0) - (this.inp.up ? 1 : 0);
+		if (dx === 0 && dy === 0) {
+			dx = this.facing;
+		}
+		if (dx !== 0) this.facing = dx;
+		const len = Math.hypot(dx, dy) || 1.0;
+		this.dash_dir_x = dx / len;
+		this.dash_dir_y = dy / len;
+
+		const dashSpd = this.buff_timer > 0 ? 18.0 : 15.5;
+		this.vx = this.dash_dir_x * dashSpd;
+		this.vy = this.dash_dir_y * dashSpd;
+		if (dy < 0) {
+			this.on_ground = false;
+		}
+
+		let dashStance;
+		if (dy < 0) dashStance = grounded ? "up" : "air_up";
+		else if (dy > 0) dashStance = grounded ? "down" : "air_down";
+		else dashStance = grounded ? "stand" : "air";
+
+		this.state = Fighter.St.KICK;
+		this.stance = dashStance;
+		this.frame = 0;
+		this.hit_done = false;
+		this.drop_timer = 0;
 	}
 
 	ult_ready() {
@@ -574,6 +652,12 @@ export class Fighter {
 	atk_rect() {
 		const dt = this.data();
 		const w = Number(dt.reach ?? 60.0);
+		if (this.is_madeline() && this.state === Fighter.St.KICK) {
+			const h = Number(dt.hh ?? 76.0);
+			const rx = this.x - w * 0.5 + this.dash_dir_x * 14.0;
+			const ry = this.y - 54.0 - h * 0.5 + this.dash_dir_y * 14.0;
+			return new Rect2(rx, ry, w, h);
+		}
 		let rx;
 		if (this.stance === "up" || this.stance === "air_up" || this.stance === "down" || this.stance === "crouch" || this.stance === "air_down") {
 			rx = this.x - w * 0.5;
@@ -892,9 +976,10 @@ export class Fighter {
 			case St.WALK:
 			case St.CROUCH:
 				if (grounded) {
+					this.dash_charges = this.max_dash_charges();
 					if (dirx !== 0) this.facing = dirx;
 					const upperName = this.char_name.toUpperCase();
-					const can_kick = upperName !== "PRIETO" && upperName !== "YELLOW";
+					const can_kick = upperName !== "PRIETO" && upperName !== "YELLOW" && upperName !== "MADELINE";
 					const atk = p_punch ? St.PUNCH : (p_kick && can_kick ? St.KICK : St.IDLE);
 
 					let can_drop = false;
@@ -906,7 +991,7 @@ export class Fighter {
 						}
 					}
 
-					const is_prieto = !can_kick;
+					const is_prieto = upperName === "PRIETO" || upperName === "YELLOW";
 					if (upperName === "FRAGA" && p_kick && this.special_cooldown <= 0 && this._hcf_kick_detected()) {
 						this.charging = false;
 						this.kick_charge_time = 0.0;
@@ -935,6 +1020,8 @@ export class Fighter {
 						this.dashing = false;
 						this.state = this.inp.down ? St.CROUCH : St.IDLE;
 						if (dirx !== 0) this.facing = dirx;
+					} else if (this.is_madeline() && p_kick && this.dash_charges > 0) {
+						this._start_madeline_dash(true);
 					} else if (atk !== St.IDLE) {
 						const atk_stance = this.inp.up ? "up" : (this.inp.down ? "crouch" : "stand");
 						this._start_attack(atk, atk_stance);
@@ -974,6 +1061,49 @@ export class Fighter {
 
 			case St.PUNCH:
 			case St.KICK: {
+				if (this.is_madeline() && this.state === St.KICK) {
+					// Celeste dash travel & wavedash jump-cancel
+					const dashSpd = this.buff_timer > 0 ? 18.0 : 15.5;
+					if (this.frame <= 13) {
+						if (grounded && Math.abs(this.dash_dir_x) > 0.1 && this.dash_dir_y >= 0.0) {
+							this.vx = Math.sign(this.dash_dir_x) * dashSpd;
+							this.vy = 0.0;
+						} else {
+							this.vx = this.dash_dir_x * dashSpd;
+							this.vy = this.dash_dir_y * dashSpd;
+						}
+					} else {
+						this.vx *= 0.84;
+						this.vy *= 0.84;
+						if (p_kick && this.dash_charges > 0) {
+							this._start_madeline_dash(grounded);
+							break;
+						}
+					}
+					if (p_jump && (grounded || (this.dash_dir_y > 0.2 && this.jumps_left > 0))) {
+						// Celeste wavedash / hyperdash jump-cancel!
+						if (grounded) this.dash_charges = this.max_dash_charges();
+						else this.jumps_left = Math.max(0, this.jumps_left - 1);
+						const waveDir = dirx !== 0 ? dirx : (Math.abs(this.dash_dir_x) > 0.1 ? Math.sign(this.dash_dir_x) : this.facing);
+						const waveSpd = this.buff_timer > 0 ? 13.0 : 11.5;
+						this.state = St.JUMP;
+						this.vy = this.jump_v * 0.95;
+						this.vx = waveDir * waveSpd;
+						this.facing = waveDir;
+						this.on_ground = false;
+						this.air_attacked = false;
+						this.frame = 0;
+						break;
+					}
+					const dtM = this.data();
+					if (this.frame >= (dtM.startup | 0) + (dtM.active | 0) + (dtM.recovery | 0)) {
+						this.vx *= 0.6;
+						this.vy *= 0.6;
+						this.state = grounded ? St.IDLE : St.JUMP;
+						if (grounded) this.dash_charges = this.max_dash_charges();
+					}
+					break;
+				}
 				if (this.stance.startsWith("air")) {
 					if (dirx !== 0) {
 						this.vx = lerp(this.vx, dirx * eff_spd * 0.95, 0.14);
@@ -1026,9 +1156,11 @@ export class Fighter {
 						this.vx = dirx * eff_spd * (this.dashing ? 1.3 : 1.0);
 					}
 				}
-				if (!this.air_attacked && this.char_name.toUpperCase() !== "FRAGA") {
+				if (this.is_madeline() && p_kick && this.dash_charges > 0) {
+					this._start_madeline_dash(false);
+				} else if (!this.air_attacked && this.char_name.toUpperCase() !== "FRAGA") {
 					const upperName = this.char_name.toUpperCase();
-					const can_kick_air = upperName !== "PRIETO" && upperName !== "YELLOW";
+					const can_kick_air = upperName !== "PRIETO" && upperName !== "YELLOW" && upperName !== "MADELINE";
 					const air_atk = p_punch ? St.PUNCH : (p_kick && can_kick_air ? St.KICK : St.IDLE);
 					if (air_atk !== St.IDLE) {
 						if (dirx !== 0) this.facing = dirx;
@@ -1113,7 +1245,8 @@ export class Fighter {
 				break;
 		}
 
-		if (!this.on_ground) {
+		const dashingMadeline = this.is_madeline() && this.state === St.KICK && this.frame <= 13;
+		if (!this.on_ground && !dashingMadeline) {
 			if (this.vy < 0.0) this.vy += Fighter.GRAVITY_UP;
 			else this.vy += Fighter.GRAVITY_FALL;
 		}
@@ -1128,10 +1261,15 @@ export class Fighter {
 					this.vy = 0.0;
 					this.on_ground = true;
 					this.jumps_left = this.max_jumps;
+					this.dash_charges = this.max_dash_charges();
 					this.air_attacked = false;
 					if (this.state === St.JUMP || (this.is_attack_state() && this.stance.startsWith("air"))) {
-						this.state = St.IDLE;
-						this.vx = 0.0;
+						if (this.is_madeline() && this.state === St.KICK && this.frame <= 13 && Math.abs(this.dash_dir_x) > 0.1) {
+							this.stance = this.dash_dir_y > 0.2 ? "down" : "stand";
+						} else {
+							this.state = St.IDLE;
+							this.vx = 0.0;
+						}
 					}
 				}
 			}

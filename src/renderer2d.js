@@ -12,6 +12,8 @@ export class Renderer2D {
 		this.dpr = 1;
 		this._tintCanvas = null;
 		this._tintCtx = null;
+		this._hairSwapCache = new Map();
+		this._madelineTrails = new Map();
 	}
 
 	_nowMs() {
@@ -146,14 +148,64 @@ export class Renderer2D {
 		this._resetTransform();
 	}
 
-	_drawTextureRect(img, rect, modColor = Color.WHITE) {
-		if (!img || !img.complete || img.naturalWidth === 0) return;
+	_texReady(tex) {
+		if (!tex) return false;
+		if (typeof tex.naturalWidth === "number") return Boolean(tex.complete) && tex.naturalWidth > 0;
+		return (tex.width | 0) > 0 && (tex.height | 0) > 0;
+	}
+
+	_texW(tex) {
+		return tex ? (tex.naturalWidth || tex.width || 0) : 0;
+	}
+
+	_texH(tex) {
+		return tex ? (tex.naturalHeight || tex.height || 0) : 0;
+	}
+
+	_getMadelineTex(img, hairMode) {
+		if (!img || hairMode === "red" || typeof document === "undefined" || !this._texReady(img)) return img;
+		const src = img.src || "";
+		if (!src) return img;
+		const key = `${src}|${hairMode}`;
+		if (this._hairSwapCache.has(key)) return this._hairSwapCache.get(key);
+		const w = this._texW(img);
+		const h = this._texH(img);
+		const c = document.createElement("canvas");
+		c.width = w;
+		c.height = h;
+		const cx = c.getContext("2d");
+		cx.drawImage(img, 0, 0, w, h);
+		const id = cx.getImageData(0, 0, w, h);
+		const d = id.data;
+		const map = hairMode === "cyan"
+			? { base: [41, 173, 255], hi: [132, 224, 255], sh: [22, 108, 178] }
+			: { base: [255, 119, 168], hi: [255, 194, 226], sh: [188, 52, 118] };
+		for (let i = 0; i < d.length; i += 4) {
+			if (d[i + 3] < 128) continue;
+			const r = d[i], g = d[i + 1], b = d[i + 2];
+			if (r === 220 && g === 48 && b === 62) {
+				d[i] = map.base[0]; d[i + 1] = map.base[1]; d[i + 2] = map.base[2];
+			} else if (r === 255 && g === 107 && b === 118) {
+				d[i] = map.hi[0]; d[i + 1] = map.hi[1]; d[i + 2] = map.hi[2];
+			} else if (r === 150 && g === 24 && b === 42) {
+				d[i] = map.sh[0]; d[i + 1] = map.sh[1]; d[i + 2] = map.sh[2];
+			}
+		}
+		cx.putImageData(id, 0, 0);
+		this._hairSwapCache.set(key, c);
+		return c;
+	}
+
+	_drawTextureRect(img, rect, modColor = Color.WHITE, pixelated = false) {
+		if (!this._texReady(img)) return;
 		const ctx = this.ctx;
 		const hasAlpha = modColor.a < 0.999;
 		const isRedTint = modColor.r > 0.9 && modColor.g < 0.5 && modColor.b < 0.5;
+		const isGhostTint = !isRedTint && (modColor.r < 0.95 || modColor.g < 0.95 || modColor.b < 0.95);
 		ctx.save();
+		if (pixelated) ctx.imageSmoothingEnabled = false;
 		if (hasAlpha) ctx.globalAlpha = clamp(modColor.a, 0, 1);
-		if (isRedTint && typeof document !== "undefined") {
+		if ((isRedTint || isGhostTint) && typeof document !== "undefined") {
 			if (!this._tintCanvas) {
 				this._tintCanvas = document.createElement("canvas");
 				this._tintCtx = this._tintCanvas.getContext("2d");
@@ -166,10 +218,18 @@ export class Renderer2D {
 			}
 			const tctx = this._tintCtx;
 			tctx.globalCompositeOperation = "source-over";
+			tctx.imageSmoothingEnabled = !pixelated;
 			tctx.clearRect(0, 0, tw, th);
 			tctx.drawImage(img, 0, 0, tw, th);
 			tctx.globalCompositeOperation = "source-atop";
-			tctx.fillStyle = "rgba(255, 45, 45, 0.52)";
+			if (isRedTint) {
+				tctx.fillStyle = "rgba(255, 45, 45, 0.52)";
+			} else {
+				const rr = Math.round(clamp(modColor.r, 0, 1) * 255);
+				const gg = Math.round(clamp(modColor.g, 0, 1) * 255);
+				const bb = Math.round(clamp(modColor.b, 0, 1) * 255);
+				tctx.fillStyle = `rgba(${rr}, ${gg}, ${bb}, 0.72)`;
+			}
 			tctx.fillRect(0, 0, tw, th);
 			ctx.drawImage(this._tintCanvas, rect.position.x, rect.position.y, rect.size.x, rect.size.y);
 		} else {
@@ -275,7 +335,7 @@ export class Renderer2D {
 			const dh = img_h * sc;
 			const pos = new Vector2(target_r.position.x + (target_r.size.x - dw) * 0.5, target_r.position.y + (target_r.size.y - dh) * 0.5);
 			this._applyTransform(pos.add(new Vector2(dw * 0.5, dh * 0.5)), 0.0, new Vector2(flip ? -1.0 : 1.0, 1.0));
-			this._drawTextureRect(tex, new Rect2(-dw * 0.5, -dh * 0.5, dw, dh), mod_color);
+			this._drawTextureRect(tex, new Rect2(-dw * 0.5, -dh * 0.5, dw, dh), mod_color, c_name.toUpperCase() === "MADELINE");
 			this._resetTransform();
 		} else {
 			const cx = target_r.position.x + target_r.size.x * 0.5;
@@ -774,6 +834,8 @@ export class Renderer2D {
 
 		if (a.p1.char_name.toUpperCase() === "FRAGA" && !a.round_over) {
 			this._stext("FRAGA · MEDIA LUNA: ←  ↓  →", 84, 14, Color.fromHex("ffd166", 0.9));
+		} else if (a.p1.is_madeline() && !a.round_over) {
+			this._stext("MADELINE · PATADA: DASH 8-DIR  |  PATADA + SALTO: WAVEDASH", 84, 14, Color.fromHex("38bdf8", 0.9));
 		}
 
 		if (a.intro > 0) {
@@ -820,6 +882,24 @@ export class Renderer2D {
 			const sc = s < f.stocks ? f.color : new Color(1, 1, 1, 0.15);
 			this._drawCircle(new Vector2(sx + 5.0, stock_y + 6.0), 5.0, sc);
 			if (s < f.stocks) this._drawArc(new Vector2(sx + 5.0, stock_y + 6.0), 5.0, 0.0, TAU, Color.WHITE, 1.0);
+		}
+		if (f.is_madeline()) {
+			const maxD = f.max_dash_charges();
+			const gemBaseX = is_p1 ? (stock_start_x + Fighter.MAX_STOCKS * stock_gap + 10.0) : (text_x + 8.0);
+			const gemY = stock_y + 6.0;
+			for (let g = 0; g < maxD; g++) {
+				const gx = gemBaseX + g * 14.0;
+				const charged = g < f.dash_charges;
+				const gCol = f.buff_timer > 0 ? Color.fromHex("ff77a8") : (charged ? Color.fromHex("ff3b5c") : new Color(0.1, 0.15, 0.25, 0.8));
+				const pts = [
+					new Vector2(gx, gemY - 5.5),
+					new Vector2(gx + 5.0, gemY),
+					new Vector2(gx, gemY + 5.5),
+					new Vector2(gx - 5.0, gemY),
+				];
+				this._drawPolygon(pts, gCol);
+				this._drawPolyline([...pts, pts[0]], charged ? Color.WHITE : Color.fromHex("38bdf8", 0.85), 1.3);
+			}
 		}
 
 		const ult_bar_r = new Rect2(text_x, box_r.position.y + 36.0, text_w, 6.0);
@@ -895,6 +975,8 @@ export class Renderer2D {
 			out.push(`${s}_${f.stance}`);
 		} else if (f.state === Fighter.St.SPECIAL) {
 			out.push("special", "punch");
+		}
+		if (f.is_attack_state() || f.state === Fighter.St.SPECIAL) {
 			if (f.stance.startsWith("air_")) {
 				out.push(`${s}_air`);
 				if (f.stance === "air_up") out.push(`${s}_up`);
@@ -947,6 +1029,46 @@ export class Renderer2D {
 			this._drawRect(bar_r, Color.WHITE, false, 1.0);
 		}
 
+		const is_madeline = f.is_madeline();
+		const hairMode = is_madeline
+			? ((f.buff_timer > 0 || f.dash_charges >= 2) ? "pink" : (f.dash_charges <= 0 ? "cyan" : "red"))
+			: "red";
+
+		if (is_madeline) {
+			// Update & render Celeste dash afterimage ghosts
+			let trail = this._madelineTrails.get(f);
+			if (!trail) {
+				trail = [];
+				this._madelineTrails.set(f, trail);
+			}
+			for (let ti = trail.length - 1; ti >= 0; ti--) {
+				trail[ti].age += 1;
+				if (trail[ti].age > 12) trail.splice(ti, 1);
+			}
+			for (const g of trail) {
+				const ga = clamp(1.0 - g.age / 12.0, 0.0, 1.0) * 0.45;
+				const gCol = g.col.withAlpha(ga);
+				this._applyTransform(g.origin, g.rot, new Vector2(g.d, g.squash));
+				this._drawTextureRect(g.tex, g.rect, gCol, true);
+				this._resetTransform();
+			}
+			if (f.state === Fighter.St.KICK && f.frame <= 5) {
+				const ringK = f.frame / 5.0;
+				const ringCol = hairMode === "pink" ? Color.fromHex("ff77a8", 0.75 * (1.0 - ringK)) : Color.fromHex("38bdf8", 0.75 * (1.0 - ringK));
+				this._drawArc(new Vector2(fx, fy - 54.0), 18.0 + ringK * 38.0, 0.0, TAU, ringCol, 3.0);
+			}
+			if (f.buff_timer > 0) {
+				const auraPulse = 0.5 + 0.5 * Math.sin(now * 0.015);
+				this._drawCircle(new Vector2(fx, fy - 54.0), 46.0 + auraPulse * 6.0, Color.fromHex("ffd166", 0.14));
+				for (let fi = 0; fi < 3; fi++) {
+					const ang = now * 0.005 + fi * (TAU / 3.0);
+					const mx = fx + Math.cos(ang) * 34.0;
+					const my = fy - 56.0 + Math.sin(ang * 1.3) * 18.0;
+					this._drawCircle(new Vector2(mx, my), 3.5, fi % 2 === 0 ? Color.fromHex("ffd166", 0.9) : Color.fromHex("ff77a8", 0.9));
+				}
+			}
+		}
+
 		const is_hit = f.hit_flash > 0;
 		const char_file = f.char_name.toLowerCase();
 		let tex = null;
@@ -961,6 +1083,9 @@ export class Renderer2D {
 			tex = this.app._get_sprite(`res://sprites/${char_file}/${char_file}_idle.png`);
 			procedural = true;
 		}
+		if (is_madeline && tex) {
+			tex = this._getMadelineTex(tex, hairMode);
+		}
 
 		if (tex) {
 			let h = 120.0;
@@ -968,13 +1093,16 @@ export class Renderer2D {
 				h = 60.0;
 			} else if (!procedural && f.state === Fighter.St.CROUCH) {
 				const idle_tex = this.app._get_sprite(`res://sprites/${char_file}/${char_file}_idle.png`);
-				if (idle_tex) h = 120.0 * tex.naturalHeight / idle_tex.naturalHeight;
+				if (idle_tex) h = 120.0 * this._texH(tex) / this._texH(idle_tex);
 			}
 
-			const w = tex.naturalWidth * (h / tex.naturalHeight);
+			const w = this._texW(tex) * (h / this._texH(tex));
 			let rot = 0.0;
 			let squash = 1.0;
 			let offset_x = 0.0;
+			if (is_madeline && f.state === Fighter.St.KICK && Math.abs(f.dash_dir_x) > 0.1 && Math.abs(f.dash_dir_y) > 0.1) {
+				rot = d * Math.atan2(f.dash_dir_y, Math.abs(f.dash_dir_x)) * 0.7;
+			}
 			if (procedural) {
 				if (fall > 0.0) {
 					rot = -d * (PI * 0.5) * fall;
@@ -1004,9 +1132,15 @@ export class Renderer2D {
 				origin = new Vector2(fx, fy - lerp(h * 0.5, w * 0.5, fall));
 				rect = new Rect2(-w * 0.5, -h * 0.5, w, h);
 			}
+			if (is_madeline && f.state === Fighter.St.KICK && f.frame <= 14 && (f.frame % 2 === 0)) {
+				const trail = this._madelineTrails.get(f);
+				const gCol = hairMode === "pink" ? Color.fromHex("ff77a8") : Color.fromHex("38bdf8");
+				trail.push({ origin, rot, d, squash, tex, rect, col: gCol, age: 0 });
+				if (trail.length > 6) trail.shift();
+			}
 			this._applyTransform(origin, rot, new Vector2(d, squash));
 			const mod_color = is_hit ? new Color(1.0, 0.35, 0.35, 1.0) : Color.WHITE;
-			this._drawTextureRect(tex, rect, mod_color);
+			this._drawTextureRect(tex, rect, mod_color, is_madeline);
 			this._resetTransform();
 
 			this._text(f.label, label_y, 16, c, fx - 30, 60);
@@ -1419,6 +1553,29 @@ export class Renderer2D {
 					this._drawRect(new Rect2(0, 0, a.W, a.H), new Color(0, 0, 0, k * 0.85), true);
 					this._stext(cfg.title, 220, 72, Color.fromHex("ff4d6d", k));
 					this._stext("¡PUJU LLAMA AL DUELO FINAL!", 300, 28, Color.fromHex("ffd166", k * 0.9));
+				} else if (kind === "celeste_feather") {
+					const cx = Number(u.home ?? owner.x);
+					const cy = Number(u.home_y ?? owner.y) - 54.0;
+					this._drawCircle(new Vector2(cx, cy), 25.0 + 75.0 * k, Color.fromHex("ffd166", 0.38 * (1.0 - k * 0.4)));
+					this._drawCircle(new Vector2(cx, cy), 14.0 + 48.0 * k, Color.fromHex("ff77a8", 0.48 * (1.0 - k * 0.3)));
+					for (let fi = 0; fi < 6; fi++) {
+						const ang = t * 0.25 + fi * (TAU / 6.0);
+						const rad = 52.0 * (1.0 - k * 0.35);
+						const fp = new Vector2(cx + Math.cos(ang) * rad, cy + Math.sin(ang) * rad);
+						this._drawCircle(fp, 5.0, fi % 2 === 0 ? Color.fromHex("ffd166") : Color.fromHex("ff77a8"));
+					}
+					let mtex = a._get_sprite("res://sprites/madeline/madeline_jump.png") || a._get_sprite("res://sprites/madeline/madeline_idle.png");
+					if (mtex) {
+						mtex = this._getMadelineTex(mtex, "pink");
+						const mh = 120.0;
+						const mw = this._texW(mtex) * mh / this._texH(mtex);
+						const lift = Math.sin(k * PI) * 18.0;
+						this._applyTransform(new Vector2(cx, Number(u.home_y ?? owner.y) - lift), 0.0, new Vector2(d, 1.0));
+						this._drawTextureRect(mtex, new Rect2(-mw * 0.5, -mh, mw, mh), Color.WHITE, true);
+						this._resetTransform();
+					}
+					this._stext(cfg.title, 225, 48, Color.fromHex("ffd166", 1.0 - k * 0.25));
+					this._stext("¡DOBLE DASH · VELOCIDAD · PODER CELESTE!", 270, 18, Color.fromHex("ff77a8", 1.0 - k * 0.3));
 				} else {
 					this._drawCircle(new Vector2(u.home, 600.0 - 55.0), 30.0 + 60.0 * k, new Color(1, 1, 1, 0.5 * (1.0 - k)));
 					this._stext(cfg.title, 240, 64, new Color(1.0, 0.82, 0.4, 1.0 - k * 0.5));
@@ -1427,6 +1584,16 @@ export class Renderer2D {
 			}
 
 			if (kind === "desert_dryer") {
+				continue;
+			} else if (kind === "celeste_feather") {
+				const bt = t - cast;
+				const bk = clamp(bt / 24.0, 0.0, 1.0);
+				const cx = Number(u.home ?? owner.x);
+				const cy = Number(u.home_y ?? owner.y) - 54.0;
+				const reach = Number(cfg.reach ?? 170.0);
+				const r = 30.0 + reach * bk;
+				this._drawArc(new Vector2(cx, cy), r, 0.0, TAU, Color.fromHex("ffd166", 0.9 * (1.0 - bk)), 5.0);
+				this._drawArc(new Vector2(cx, cy), r * 0.72, 0.0, TAU, Color.fromHex("ff77a8", 0.85 * (1.0 - bk)), 3.5);
 				continue;
 			} else if (kind === "trans_beam") {
 				this._draw_trans_beam(Number(u.origin_x), d, Number(u.reach), t - cast, u);

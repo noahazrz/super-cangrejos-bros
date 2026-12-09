@@ -78,6 +78,18 @@ const KNOWN_SPRITES = new Set([
 	"sprites/fraga/fraga_walking_1.png",
 	"sprites/fraga/fraga_walking_2.png",
 	"sprites/fraga/hadouken.png",
+	"sprites/madeline/madeline_crouch.png",
+	"sprites/madeline/madeline_hit.png",
+	"sprites/madeline/madeline_idle.png",
+	"sprites/madeline/madeline_jump.png",
+	"sprites/madeline/madeline_kick_down.png",
+	"sprites/madeline/madeline_kick.png",
+	"sprites/madeline/madeline_kick_up.png",
+	"sprites/madeline/madeline_punch_down.png",
+	"sprites/madeline/madeline_punch.png",
+	"sprites/madeline/madeline_punch_up.png",
+	"sprites/madeline/madeline_walking_1.png",
+	"sprites/madeline/madeline_walking_2.png",
 	"sprites/prieto/prieto_crouch.png",
 	"sprites/prieto/prieto_idle.png",
 	"sprites/prieto/prieto_jump.png",
@@ -133,7 +145,7 @@ class SuperCangrejosApp {
 			{ name: "PRIETO", color: Color.fromHex("ffd166") },
 			{ name: "PUJU", color: Color.fromHex("b5179e") },
 			{ name: "DEDIN", color: Color.fromHex("ff7b00") },
-			{ name: "07", color: new Color(0.3, 0.3, 0.3) },
+			{ name: "MADELINE", color: Color.fromHex("ff3b5c") },
 			{ name: "08", color: new Color(0.3, 0.3, 0.3) },
 			{ name: "09", color: new Color(0.3, 0.3, 0.3) },
 			{ name: "10", color: new Color(0.3, 0.3, 0.3) },
@@ -1404,6 +1416,11 @@ class SuperCangrejosApp {
 			d: f.damage_percent, st: f.stocks, fa: f.facing, u: f.ult_charge, stn: f.stance,
 			ch: f.charging ? 1 : 0, ct: Math.round(f.kick_charge_time * 100) / 100,
 			inv: f.invulnerable_timer | 0, hf: f.hit_flash | 0,
+			dc: f.dash_charges | 0,
+			ddx: Math.round(f.dash_dir_x * 100) / 100,
+			ddy: Math.round(f.dash_dir_y * 100) / 100,
+			bt: f.buff_timer | 0,
+			og: f.on_ground ? 1 : 0,
 		};
 	}
 
@@ -1439,6 +1456,11 @@ class SuperCangrejosApp {
 		f.charging = Boolean(d.ch);
 		f.kick_charge_time = Number(d.ct || 0);
 		if (d.inv !== undefined) f.invulnerable_timer = d.inv | 0;
+		if (d.dc !== undefined) f.dash_charges = d.dc | 0;
+		if (d.ddx !== undefined) f.dash_dir_x = Number(d.ddx);
+		if (d.ddy !== undefined) f.dash_dir_y = Number(d.ddy);
+		if (d.bt !== undefined) f.buff_timer = d.bt | 0;
+		if (d.og !== undefined) f.on_ground = Boolean(d.og);
 		f.hit_flash = d.hf !== undefined
 			? (d.hf | 0)
 			: ((f.state === Fighter.St.HIT && f.frame <= 10) ? 1 : 0);
@@ -1795,6 +1817,13 @@ class SuperCangrejosApp {
 		} else if (kind === "duel_1v1") {
 			const victim = owner === this.p1 ? this.p2 : this.p1;
 			this._start_puju_duel_3d(owner, victim, cfg);
+		} else if (kind === "celeste_feather") {
+			owner.vx = 0.0;
+			owner.vy = 0.0;
+			this.ultimates_live.push({
+				owner, cfg, dir, t: 0, kind,
+				home: owner.x, home_y: owner.y, burst_done: false,
+			});
 		} else {
 			const n = cfg.cows | 0;
 			const cows = [];
@@ -1864,6 +1893,47 @@ class SuperCangrejosApp {
 					owner.frame = 0;
 				}
 				this.ultimates_live.splice(i, 1);
+				continue;
+			}
+
+			if (kind === "celeste_feather") {
+				const cast = cfg.cast | 0;
+				const reach = Number(cfg.reach ?? 170.0);
+				if (!u.burst_done) {
+					owner.x = u.home;
+					owner.y = u.home_y;
+					owner.vx = 0.0;
+					owner.vy = 0.0;
+					u.burst_done = true;
+					owner.buff_timer = cfg.buff_duration ?? 660;
+					owner.dash_charges = owner.max_dash_charges();
+					for (const f of [this.p1, this.p2]) {
+						if (f === owner || !f.can_be_hit()) continue;
+						const ddx = f.x - owner.x;
+						const ddy = (f.y - 54.0) - (owner.y - 54.0);
+						if (Math.hypot(ddx, ddy) <= reach) {
+							const pushDir = ddx >= 0.0 ? 1.0 : -1.0;
+							const pct = f.damage_percent;
+							const launch_mult = (0.65 + pct * 0.013 + pct * pct * 3.5e-5) / Math.max(f.weight, 0.4);
+							f.damage_percent += 22.0;
+							f.vx = pushDir * 15.0 * launch_mult;
+							f.vy = -9.0 * launch_mult;
+							f.on_ground = false;
+							f.state = Fighter.St.HIT;
+							f.stun = 24;
+							f.hit_flash = 10;
+							this.hitstop = 8;
+							this._play_sfx(this._fx_names(f, "hit"));
+						}
+					}
+					if (owner.state === Fighter.St.ULTIMATE) {
+						owner.state = owner.on_ground ? Fighter.St.IDLE : Fighter.St.JUMP;
+						owner.frame = 0;
+					}
+				}
+				if (u.t >= cast + 24) {
+					this.ultimates_live.splice(i, 1);
+				}
 				continue;
 			}
 

@@ -30,6 +30,12 @@ export class BotAI {
 			const steer_dir = me.x < target_ledge_x ? "right" : "left";
 			i[steer_dir] = true;
 
+			if (me.is_madeline() && me.dash_charges > 0 && (me.jumps_left === 0 || me.y > 570.0 || offstage_deep) && me.state !== Fighter.St.KICK) {
+				i.kick = true;
+				i.up = true;
+				return i;
+			}
+
 			switch (difficulty) {
 				case BotAI.Difficulty.FACIL:
 					if (me.vy > 1.2 && me.jumps_left > 0 && Math.random() < 0.65) {
@@ -69,6 +75,12 @@ export class BotAI {
 		}
 
 		if (me.state === Fighter.St.HOLD) {
+			if (me.is_madeline() && me.dash_charges > 0 && (me.jumps_left === 0 || me.y > 570.0 || offstage_deep) && me.state !== Fighter.St.KICK) {
+				i.kick = true;
+				i.up = true;
+				return i;
+			}
+
 			switch (difficulty) {
 				case BotAI.Difficulty.FACIL:
 					if (me.frame >= 30) i[toward] = true;
@@ -108,6 +120,12 @@ export class BotAI {
 		me.bot_timer -= 1;
 		if (me.bot_timer <= 0) {
 			fresh = true;
+			if (me.is_madeline() && me.dash_charges > 0 && (me.jumps_left === 0 || me.y > 570.0 || offstage_deep) && me.state !== Fighter.St.KICK) {
+				i.kick = true;
+				i.up = true;
+				return i;
+			}
+
 			switch (difficulty) {
 				case BotAI.Difficulty.FACIL: {
 					me.bot_timer = randiRange(26, 44);
@@ -178,7 +196,7 @@ export class BotAI {
 					}
 
 					const upperMe = me.char_name.toUpperCase();
-					if (me.ult_ready() && opp.can_be_hit() && (dist < 260.0 || upperMe === "FRAGA" || upperMe === "DEDIN" || upperMe === "PRIETO")) {
+					if (me.ult_ready() && opp.can_be_hit() && (dist < 260.0 || upperMe === "FRAGA" || upperMe === "DEDIN" || upperMe === "PRIETO" || upperMe === "MADELINE")) {
 						me.bot_action = "ultimate";
 						return BotAI._execute_action(me, opp, i, fresh, toward, away, dy);
 					}
@@ -264,7 +282,7 @@ export class BotAI {
 					i.jump = true;
 					i.up = true;
 					i[toward] = true;
-				} else if (!me.air_attacked && !me.on_ground) {
+				} else if ((!me.air_attacked || (me.is_madeline() && me.dash_charges > 0)) && !me.on_ground) {
 					i.kick = true;
 					if (dy < -20.0) i.up = true;
 					else if (dy > 20.0) i.down = true;
@@ -276,7 +294,7 @@ export class BotAI {
 					i.jump = true;
 					i.up = true;
 					i[toward] = true;
-				} else if (!me.air_attacked && !me.on_ground) {
+				} else if ((!me.air_attacked || (me.is_madeline() && me.dash_charges > 0)) && !me.on_ground) {
 					i.punch = true;
 					if (dy < -20.0) i.up = true;
 					else if (dy > 20.0) i.down = true;
