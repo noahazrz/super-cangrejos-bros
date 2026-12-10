@@ -5,8 +5,8 @@ import {
 	isTouchDevice, isValidIntString, lerp, randfRange, randiRange, resPath,
 } from "./core.js";
 import { DiscordRPC } from "./discord_rpc.js";
-import { Duel3D } from "./duel3d.js?v=0.9.10";
-import { Fighter } from "./fighter.js?v=0.9.10";
+import { Duel3D } from "./duel3d.js?v=0.10.0";
+import { Fighter } from "./fighter.js?v=0.10.0";
 import {
 	ACTION_ORDER, DEFAULT_P1_KEYS, DEFAULT_P1_PAD, DEFAULT_P2_KEYS, DEFAULT_P2_PAD,
 	InputManager, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y,
@@ -17,13 +17,13 @@ import {
 	setMouseButton, setPhysicalKey,
 } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { NetworkUI } from "./network_ui.js?v=0.9.10";
-import { Renderer2D } from "./renderer2d.js?v=0.9.10";
+import { NetworkUI } from "./network_ui.js?v=0.10.0";
+import { Renderer2D } from "./renderer2d.js?v=0.10.0";
 import { StageData } from "./stage_data.js";
-import { stagePoint } from "./stage_point.js";
-import { TouchControls } from "./touch_controls.js?v=0.9.10";
-import { TypingKeyboard } from "./typing_keyboard.js?v=0.9.10";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.9.10";
+import { TouchControls } from "./touch_controls.js?v=0.10.0";
+import { TypingKeyboard } from "./typing_keyboard.js?v=0.10.0";
+import { UIManager } from "./ui_manager.js?v=0.10.0";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.10.0";
 
 const W = 1152.0;
 const H = 648.0;
@@ -336,6 +336,7 @@ class SuperCangrejosApp {
 
 		this.ctx = this.gameCanvas.getContext("2d");
 		this.renderer = new Renderer2D(this);
+		this.ui = new UIManager(this, this.uiRoot);
 		this.touchControls = new TouchControls(this, this.touchCanvas, this.stageEl);
 		this.yose_keyboard = new TypingKeyboard(this);
 		this._yose_pulse = null;
@@ -497,7 +498,7 @@ class SuperCangrejosApp {
 				return;
 			}
 			// Prevent scrolling / browser shortcuts on game keys
-			if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab", "F1"].includes(code)) {
+			if (["Space", "Enter", "NumpadEnter", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab", "F1"].includes(code)) {
 				e.preventDefault();
 			}
 			const isRepeat = e.repeat;
@@ -515,145 +516,11 @@ class SuperCangrejosApp {
 		this.gameCanvas.addEventListener("mousedown", (e) => {
 			this.audio.unlock();
 			setMouseButton(e.button, true);
-			if (this.page !== Page.FIGHT && this.page !== Page.ONLINE_UI) {
-				this._handlePointerMenuClick(stagePoint(this.gameCanvas, e.clientX, e.clientY));
-			} else if (this.page === Page.FIGHT && this.round_over && this.over_timer > 60) {
-				this._on_confirm(1);
-			}
 		});
 
 		window.addEventListener("mouseup", (e) => {
 			setMouseButton(e.button, false);
 		});
-	}
-
-	_handlePointerMenuClick(pos) {
-		if (this.rebind_target != null) {
-			this.rebind_target = null;
-			this._play_sfx(["menu_back"]);
-			return;
-		}
-
-		if (this.page === Page.MODE) {
-			const btn_w = 440.0, btn_h = 48.0, btn_x = (W - btn_w) * 0.5;
-			for (let i = 0; i < 5; i++) {
-				const r = new Rect2(btn_x, 230.0 + i * 62.0, btn_w, btn_h);
-				if (r.hasPoint(pos)) {
-					this.mode_idx = i;
-					this._on_confirm(1);
-					return;
-				}
-			}
-		} else if (this.page === Page.SELECT) {
-			for (let i = 0; i < this.chars.length; i++) {
-				if (this._cell_rect(i).hasPoint(pos)) {
-					if (NetworkManager.is_online) {
-						if (NetworkManager.is_host && !this.p1_locked) {
-							this.p1_idx = i;
-							this._play_sfx(["menu_move"]);
-							this._on_confirm(1);
-						} else if (!NetworkManager.is_host && !this.p2_locked) {
-							this._send_client_pick(i);
-						}
-					} else if (!this.p1_locked) {
-						this.p1_idx = i;
-						this._play_sfx(["menu_move"]);
-						this._on_confirm(1);
-					} else if (!this.vs_bot && !this.p2_locked) {
-						this.p2_idx = i;
-						this._play_sfx(["menu_move"]);
-						this._on_confirm(2);
-					}
-					return;
-				}
-			}
-			// Click difficulty badge on right card
-			if (this.vs_bot && !NetworkManager.is_online) {
-				const diffR = new Rect2(606.0 + 102.0, 295.0 + 14.0, 216.0, 26.0);
-				if (diffR.hasPoint(pos)) {
-					this.cpu_difficulty = (this.cpu_difficulty + 1) % 3;
-					this._save_settings();
-					this._play_sfx(["menu_move"]);
-					return;
-				}
-			}
-			// Click P1/P2 card confirm prompt to toggle lock
-			const p1Prompt = new Rect2(28.0, 574.0, 528.0, 26.0);
-			if (p1Prompt.hasPoint(pos) && (!NetworkManager.is_online || NetworkManager.is_host)) {
-				this._on_confirm(1);
-				return;
-			}
-			const p2Prompt = new Rect2(596.0, 574.0, 528.0, 26.0);
-			if (p2Prompt.hasPoint(pos) && !this.vs_bot && (!NetworkManager.is_online || !NetworkManager.is_host)) {
-				this._on_confirm(2);
-				return;
-			}
-		} else if (this.page === Page.STAGE_SELECT) {
-			if (NetworkManager.is_online && !NetworkManager.is_host) return;
-			const grid_ox = 24.0, grid_oy = 74.0, card_w = 136.0, card_h = 158.0, gap_x = 12.0, gap_y = 12.0;
-			for (let i = 0; i < this.stages.length; i++) {
-				const col = i % 4;
-				const row = Math.floor(i / 4);
-				const r = new Rect2(grid_ox + col * (card_w + gap_x), grid_oy + row * (card_h + gap_y), card_w, card_h);
-				if (r.hasPoint(pos)) {
-					if (this.stage_idx === i) {
-						this._on_confirm(1);
-					} else {
-						this.stage_idx = i;
-						this._play_sfx(["menu_move"]);
-						if (NetworkManager.is_online && NetworkManager.is_host) this._send_menu_state();
-					}
-					return;
-				}
-			}
-			const goBtn = new Rect2(646.0, 372.0, 466.0, 48.0);
-			if (goBtn.hasPoint(pos)) {
-				this._on_confirm(1);
-				return;
-			}
-		} else if (this.page === Page.OPTIONS) {
-			const tab_w = 155.0, tab_gap = 10.0, tab_ox = (W - (5 * tab_w + 4 * tab_gap)) * 0.5, tab_y = 115.0;
-			for (let t = 0; t < 5; t++) {
-				const tr = new Rect2(tab_ox + t * (tab_w + tab_gap), tab_y, tab_w, 36.0);
-				if (tr.hasPoint(pos)) {
-					this.opt_tab = t;
-					this.opt_row = 0;
-					this._play_sfx(["menu_move"]);
-					return;
-				}
-			}
-			const box_x = (W - 780.0) * 0.5, box_y = 190.0;
-			if (this.opt_tab <= 3) {
-				const count = ACTION_ORDER.length + 2;
-				for (let r = 0; r < count; r++) {
-					const rowR = new Rect2(box_x + 20.0, box_y + 12.0 + r * 35.0, 740.0, 28.0);
-					if (rowR.hasPoint(pos)) {
-						this.opt_row = r;
-						this._on_confirm(1);
-						return;
-					}
-				}
-			} else {
-				for (let s = 0; s < 6; s++) {
-					const rowR = new Rect2(box_x + 30.0, box_y + 22.0 + s * 48.0, 720.0, 38.0);
-					if (rowR.hasPoint(pos)) {
-						this.opt_row = s;
-						this._on_confirm(1);
-						return;
-					}
-				}
-			}
-		} else if (this.page === Page.PAUSE) {
-			const card_x = (W - 420.0) * 0.5, card_y = (H - 350.0) * 0.5;
-			for (let i = 0; i < 4; i++) {
-				const br = new Rect2(card_x + 30.0, card_y + 90.0 + i * 54.0, 360.0, 42.0);
-				if (br.hasPoint(pos)) {
-					this.pause_idx = i;
-					this._on_confirm(1);
-					return;
-				}
-			}
-		}
 	}
 
 	_on_network_disconnect() {
@@ -734,13 +601,25 @@ class SuperCangrejosApp {
 		this.last_state.set(f, f.state);
 	}
 
+	_get_sprite_url(path) {
+		const rel = resPath(path);
+		return KNOWN_SPRITES.has(rel) ? rel : null;
+	}
+
+	_get_bg_url(path) {
+		const rel = resPath(path);
+		const file = rel.split("/").pop() || "";
+		const stem = file.replace(/\.[^/.]+$/, "");
+		return KNOWN_BACKGROUNDS.get(stem) || rel;
+	}
+
 	_get_sprite(path) {
 		if (this.sprite_cache.has(path)) {
 			const cached = this.sprite_cache.get(path);
 			return cached && cached.complete && cached.naturalWidth > 0 ? cached : null;
 		}
-		const rel = resPath(path);
-		if (!KNOWN_SPRITES.has(rel)) {
+		const rel = this._get_sprite_url(path);
+		if (!rel) {
 			this.sprite_cache.set(path, null);
 			return null;
 		}
@@ -755,10 +634,7 @@ class SuperCangrejosApp {
 			const cached = this.bg_cache.get(path);
 			return cached && cached.complete && cached.naturalWidth > 0 ? cached : null;
 		}
-		const rel = resPath(path);
-		const file = rel.split("/").pop() || "";
-		const stem = file.replace(/\.[^/.]+$/, "");
-		const resolved = KNOWN_BACKGROUNDS.get(stem) || rel;
+		const resolved = this._get_bg_url(path);
 		const img = new Image();
 		img.src = resolved;
 		this.bg_cache.set(path, img);
@@ -881,8 +757,8 @@ class SuperCangrejosApp {
 
 		if (k === "Escape") this._on_cancel();
 		if (k === "Tab" || k === "KeyO") this._on_menu_button();
-		if (k === "KeyQ" || k === "KeyA") this._on_tab(-1);
-		else if (k === "KeyE" || k === "KeyD") this._on_tab(1);
+		if (k === "KeyQ") this._on_tab(-1);
+		else if (k === "KeyE") this._on_tab(1);
 	}
 
 	_pollGamepads() {
@@ -1557,6 +1433,7 @@ class SuperCangrejosApp {
 			this.fs_btn.classList.toggle("is-on", Boolean(document.fullscreenElement || document.webkitFullscreenElement));
 		}
 		this.renderer.render(this.ctx, this._dpr || 1);
+		this.ui.sync();
 		this.touchControls.draw(this._dpr || 1);
 	}
 
@@ -2037,7 +1914,7 @@ class SuperCangrejosApp {
 	_resolve_hits() {
 		for (const [a, d] of [[this.p1, this.p2], [this.p2, this.p1]]) {
 			if (a.is_active() && !a.hit_done && d.can_be_hit()) {
-				if (a.atk_rect().intersects(d.hurtbox())) {
+				if (a.atk_hits(d.hurtbox())) {
 					this._apply_hit(a, d, a.data());
 				}
 			}
@@ -2098,20 +1975,22 @@ class SuperCangrejosApp {
 		d.hit_flash = 10;
 
 		const stance = a.stance;
-		if (stance === "up" || stance === "air_up") {
-			d.vx = a.facing * base_push * 0.4 * launch_mult;
+		const pushDir = (a.is_yoseryago() && Math.abs(d.x - a.x) > 1.0) ? (d.x >= a.x ? 1 : -1) : a.facing;
+		const yagoUpHit = a.is_yoseryago() && a.state === Fighter.St.PUNCH && Math.abs(d.x - a.x) < 32.0 && d.y < a.y - 40.0;
+		if (stance === "up" || stance === "air_up" || yagoUpHit) {
+			d.vx = pushDir * base_push * 0.4 * launch_mult;
 			d.vy = -11.5 * launch_mult;
 		} else if ((stance === "down" || stance === "crouch" || stance === "air_down") && !d.on_ground) {
-			d.vx = a.facing * base_push * 0.6 * launch_mult;
+			d.vx = pushDir * base_push * 0.6 * launch_mult;
 			d.vy = 8.5 * launch_mult;
 		} else if (atk.knockdown) {
 			d.state = Fighter.St.KNOCKDOWN;
 			d.stun = 0;
-			d.vx = a.facing * base_push * launch_mult;
+			d.vx = pushDir * base_push * launch_mult;
 			d.vy = -3.5 * launch_mult;
 			this._play_sfx(this._fx_names(d, "knockdown"));
 		} else {
-			d.vx = a.facing * base_push * launch_mult;
+			d.vx = pushDir * base_push * launch_mult;
 			d.vy = -4.2 * launch_mult;
 		}
 	}

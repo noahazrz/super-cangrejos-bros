@@ -64,7 +64,12 @@ export class TouchControls {
 		};
 
 		const onTouchMove = (e) => {
-			if (!this.enabled || !this._shouldIntercept()) return;
+			if (!this.enabled || !this._shouldIntercept()) {
+			if (this.held.size > 0 || this.btn_fingers.size > 0 || this.stick_finger !== -1) {
+				this._release_all();
+			}
+			return;
+		}
 			let handled = false;
 			for (const t of e.changedTouches) {
 				const p = this._clientToLogical(t.clientX, t.clientY);
@@ -94,9 +99,10 @@ export class TouchControls {
 
 	_shouldIntercept() {
 		if (!this.mainApp) return false;
-		if (this.mainApp.page === 6 /* Page.ONLINE_UI */) return false;
+		if (this.mainApp.page !== PAGE_FIGHT) return false;
+		if (this.mainApp.round_over && this.mainApp.over_timer > 60) return false;
 		if (this.mainApp.yose_keyboard && this.mainApp.yose_keyboard.isOpen) return false;
-		if (this.mainApp.duel_3d != null && this.mainApp.page === PAGE_FIGHT) return false;
+		if (this.mainApp.duel_3d != null) return false;
 		return true;
 	}
 
@@ -268,7 +274,12 @@ export class TouchControls {
 		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 		ctx.clearRect(0, 0, BASE_W, BASE_H);
 
-		if (!this.enabled || !this._shouldIntercept()) return;
+		if (!this.enabled || !this._shouldIntercept()) {
+			if (this.held.size > 0 || this.btn_fingers.size > 0 || this.stick_finger !== -1) {
+				this._release_all();
+			}
+			return;
+		}
 
 		const active = this.stick_finger !== -1;
 		const base = active ? this.stick_base : STICK_HOME;

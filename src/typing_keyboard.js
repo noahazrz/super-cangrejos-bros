@@ -7,8 +7,8 @@ const ROWS = [
 ];
 
 const WORDS = {
-	yago: { kind: "yago", label: "¡YAGO! Onda corta" },
-	yoser: { kind: "yoser", label: "¡YOSER! Onda expansiva" },
+	yago: { kind: "yago", label: "¡YAGO! Estrella reina" },
+	yoser: { kind: "yoser", label: "¡YOSER! Líneas de sonido" },
 };
 
 export class TypingKeyboard {
@@ -30,7 +30,7 @@ export class TypingKeyboard {
 			<div class="yose-kb-head">
 				<div>
 					<div class="yose-kb-title">YOSERYAGO</div>
-					<div class="yose-kb-sub">Escribe <b>YAGO</b> (onda corta) o <b>YOSER</b> (onda expansiva)</div>
+					<div class="yose-kb-sub">Escribe <b>YOSER</b> (línea horizontal) o <b>YAGO</b> (estrella reina)</div>
 				</div>
 				<button type="button" class="yose-kb-close" data-action="close" aria-label="Cerrar teclado">✕</button>
 			</div>

@@ -1,6 +1,6 @@
 # Super Cangrejos Bros WEB — Control de versiones
 
-Versión actual: **0.9.10** — Alpha 0.9.10
+Versión actual: **0.10.0** — Alpha 0.10.0
 Última actualización: 2026-12-10
 
 La fuente de verdad para el código es `src/version.js` (`APP_VERSION`, `APP_VERSION_LABEL`, `APP_BUILD`).
@@ -25,6 +25,14 @@ La etiqueta visible en el menú principal usa `APP_VERSION_LABEL`.
 6. No borres entradas antiguas del historial.
 
 ## Historial
+
+### 0.10.0 — 2026-12-10
+- Actualización completa de la UI al estilo Aether Clash (menús DOM, HUD de combate, diálogos y tipografía Rajdhani)
+
+
+### 0.9.11 — 2026-12-10
+- YOSERYAGO: YOSER lanza líneas horizontales de sonido por todo el mapa, YAGO tarda más con estrella reina y se quita el dash por doble toque
+
 
 ### 0.9.10 — 2026-12-10
 - YOSERYAGO: ulti ¡CUCHAO FUAO PIÑAO! (Carnaval de São Paulo con 4-7 carrozas y +60% de daño)

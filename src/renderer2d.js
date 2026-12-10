@@ -1,8 +1,8 @@
 import { Color, PI, Rect2, TAU, Vector2, clamp, isValidIntString, lerp } from "./core.js";
-import { Fighter } from "./fighter.js?v=0.9.10";
+import { Fighter } from "./fighter.js?v=0.10.0";
 import { InputManager } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.9.10";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.10.0";
 
 const FONT_FAMILY = '"Segoe UI", system-ui, -apple-system, sans-serif';
 
@@ -51,8 +51,35 @@ export class Renderer2D {
 		this._tintCtx = null;
 		this._hairTintCache = new Map();
 		this._madelinePortraitCache = new Map();
+		this._madelinePortraitDataUrl = null;
+		this._portraitUrlCache = new Map();
 		this._madelineHair = new Map();
 		this._madelineTrails = new Map();
+	}
+
+	getPortraitUrl(c_name) {
+		const key = String(c_name || "").toUpperCase();
+		if (!key) return null;
+		if (key === "MADELINE") {
+			if (this._madelinePortraitDataUrl) return this._madelinePortraitDataUrl;
+			const bodyTex = this.app._get_sprite("res://sprites/madeline/madeline_idle.png");
+			const bangsTex = this.app._get_sprite("res://sprites/madeline/madeline_bangs_0.png");
+			const hairTex = this.app._get_sprite("res://sprites/madeline/madeline_hair.png");
+			if (this._texReady(bodyTex) && this._texReady(bangsTex) && this._texReady(hairTex)) {
+				const composed = this._composeMadelinePortraitCanvas(bodyTex, "red");
+				if (composed && typeof composed.toDataURL === "function") {
+					this._madelinePortraitDataUrl = composed.toDataURL();
+					return this._madelinePortraitDataUrl;
+				}
+			}
+			return this.app._get_sprite_url("res://sprites/madeline/madeline_idle.png");
+		}
+		if (this._portraitUrlCache.has(key)) return this._portraitUrlCache.get(key);
+		const lower = key.toLowerCase();
+		const url = this.app._get_sprite_url(`res://sprites/${lower}/${lower}_portrait.png`)
+			|| this.app._get_sprite_url(`res://sprites/${lower}/${lower}_idle.png`);
+		this._portraitUrlCache.set(key, url);
+		return url;
 	}
 
 	_nowMs() {
@@ -536,25 +563,16 @@ export class Renderer2D {
 		ctx.clearRect(0, 0, a.W, a.H);
 
 		switch (a.page) {
-			case a.Page.MODE:
-			case a.Page.ONLINE_UI:
-				this._draw_mode();
-				break;
-			case a.Page.SELECT:
-				this._draw_select();
-				break;
-			case a.Page.STAGE_SELECT:
-				this._draw_stage_select();
-				break;
 			case a.Page.FIGHT:
-				this._draw_fight();
-				break;
 			case a.Page.PAUSE:
 				this._draw_fight();
-				this._draw_pause();
 				break;
 			case a.Page.OPTIONS:
-				this._draw_options();
+				if (a.previous_page === a.Page.PAUSE || a.previous_page === a.Page.FIGHT) {
+					this._draw_fight();
+				}
+				break;
+			default:
 				break;
 		}
 	}
@@ -1108,7 +1126,20 @@ export class Renderer2D {
 		if (a.debug_boxes) {
 			for (const f of [a.p1, a.p2]) {
 				this._drawRect(f.hurtbox(), new Color(0, 1, 0), false, 2.0);
-				if (f.is_active()) this._drawRect(f.atk_rect(), new Color(1, 0, 0, 0.5), true);
+				if (f.is_active()) {
+					if (f.is_yoseryago() && f.state === Fighter.St.PUNCH) {
+						const c = f.yose_beam_center();
+						const th = Number(f.data().hh ?? 36.0);
+						const L = 2000.0;
+						const col = new Color(1, 0, 0, 0.45);
+						this._drawLine(new Vector2(c.x - L, c.y), new Vector2(c.x + L, c.y), col, th);
+						this._drawLine(new Vector2(c.x, c.y - L), new Vector2(c.x, c.y + L), col, th);
+						this._drawLine(new Vector2(c.x - L, c.y - L), new Vector2(c.x + L, c.y + L), col, th);
+						this._drawLine(new Vector2(c.x - L, c.y + L), new Vector2(c.x + L, c.y - L), col, th);
+					} else {
+						this._drawRect(f.atk_rect(), new Color(1, 0, 0, 0.5), true);
+					}
+				}
 				if (f.grab_active()) this._drawRect(f.grab_rect(), new Color(0, 0.6, 1, 0.5), true);
 			}
 		}
@@ -1120,43 +1151,10 @@ export class Renderer2D {
 		this._draw_carnaval();
 		this._draw_duel();
 
-		this._draw_smash_hud_panel(a.p1, new Vector2(250.0, a.H - 75.0), true);
-		this._draw_smash_hud_panel(a.p2, new Vector2(a.W - 250.0, a.H - 75.0), false);
-
-		const total_sec = Math.ceil(a.time_left / 60.0);
-		const mins = Math.floor(total_sec / 60);
-		const secs = total_sec % 60;
-		const timer_str = `${mins}:${String(secs).padStart(2, "0")}`;
-		const time_col = total_sec <= 30 ? Color.fromHex("ff4d6d") : Color.fromHex("ffd166");
-		const timer_w = 104.0;
-		const timer_r = new Rect2((a.W - timer_w) * 0.5, 14.0, timer_w, 46.0);
-		this._draw_glass_panel(timer_r, time_col, new Color(0.06, 0.05, 0.12, 0.9), false);
-		this._text(timer_str, 48.0, 30, time_col, timer_r.position.x, timer_r.size.x);
-
 		const in_scene = Object.keys(a.carnaval).length > 0 || Object.keys(a.undertale).length > 0;
-		if (!in_scene && a.p1.char_name.toUpperCase() === "FRAGA" && !a.round_over) {
-			this._stext("FRAGA · MEDIA LUNA: ←  ↓  →", 84, 14, Color.fromHex("ffd166", 0.9));
-		} else if (!in_scene && a.p1.is_madeline() && !a.round_over) {
-			this._stext("MADELINE · PATADA: DASH 8-DIR  |  PATADA + SALTO: WAVEDASH", 84, 14, Color.fromHex("38bdf8", 0.9));
-		} else if (!in_scene && a.p1.is_yoseryago() && !a.round_over) {
-			this._stext("YOSERYAGO · Y/U/ENTER O BOTÓN ATACAR ABRE EL TECLADO  |  YAGO = ONDA CORTA  |  YOSER = ONDA EXPANSIVA", 84, 14, Color.fromHex("ff8a5c", 0.95));
-		}
-
-		if (a.intro > 0) {
-			this._text(a.intro > 45 ? "READY" : "GO!", 290, 96, Color.fromHex("ffd166"));
-		}
-		if (a.round_over) {
-			this._text("GAME!", 270, 110, Color.fromHex("ff4d6d"));
-			this._text(a.result_text, 360, 48, Color.fromHex("ffd166"));
-			if (a.over_timer > 60) {
-				if (NetworkManager.is_online) {
-					const frames = a.ONLINE_SELECT_RETURN_FRAMES || 240;
-					const secs = Math.max(0, Math.ceil((frames - a.over_timer) / 60));
-					this._text(`VOLVIENDO A SELECCIÓN DE PERSONAJE EN ${secs}s`, 430, 24, new Color(1, 1, 1, 0.85));
-				} else {
-					this._text("Enter / Botón A / Tap: Revancha        Esc / Botón B: Menú", 430, 24, new Color(1, 1, 1, 0.85));
-				}
-			}
+		if (in_scene) {
+			this._draw_smash_hud_panel(a.p1, new Vector2(250.0, a.H - 75.0), true);
+			this._draw_smash_hud_panel(a.p2, new Vector2(a.W - 250.0, a.H - 75.0), false);
 		}
 	}
 
@@ -1432,42 +1430,127 @@ export class Renderer2D {
 		const startup = Math.max(dt.startup | 0, 1);
 		const active = Math.max(dt.active | 0, 1);
 		const recovery = Math.max(dt.recovery | 0, 1);
-		if (f.frame > startup + active + recovery * 0.6) return;
+		if (f.frame > startup + active + recovery * 0.65) return;
 
-		const big = f.attack_kind() === "kick";
-		const up = f.stance === "up" || f.stance === "air_up";
-		const down = f.stance === "down" || f.stance === "crouch" || f.stance === "air_down";
-		let t;
-		if (f.frame <= startup) {
-			t = 0.28 * (f.frame / startup);
-		} else if (f.frame <= startup + active) {
-			t = 0.28 + 0.72 * ((f.frame - startup) / active);
-		} else {
-			t = Math.max(0.0, 1.0 - (f.frame - startup - active) / (recovery * 0.6));
-		}
-
-		const max_r = Number(dt.reach ?? 200.0) * 0.5 * (big ? 1.0 : 0.85);
+		const isStar = f.state === Fighter.St.PUNCH;
+		const c = f.yose_beam_center();
 		const cx = fx;
+		const cy = c.y;
+		const hh = Number(dt.hh ?? 36.0);
 		const bs = f.body_scale();
-		const cy = up ? fy - 96.0 * bs : (down ? fy - 26.0 * bs : fy - 58.0 * bs);
-		const r = 16.0 * bs + t * max_r;
-		const fade = clamp(t, 0.0, 1.0);
-		const col_a = Color.fromHex("3dff9e", 0.85 * fade);
-		const col_b = Color.fromHex("ffa85c", 0.7 * fade);
 
-		this._drawCircle(new Vector2(cx, cy), r * 0.78, Color.fromHex("3dff9e", 0.10 * fade));
-		this._drawArc(new Vector2(cx, cy), r, 0.0, TAU, col_a, big ? 5.0 : 3.5);
-		this._drawArc(new Vector2(cx, cy), r * 0.76, 0.0, TAU, col_b, 2.5);
-		if (big) {
-			this._drawArc(new Vector2(cx, cy), r * 0.54, 0.0, TAU, Color.fromHex("3dff9e", 0.45 * fade), 2.0);
+		const inStartup = f.frame <= startup;
+		const chargeFrac = clamp(f.frame / startup, 0.0, 1.0);
+		let fade;
+		if (inStartup) {
+			fade = 0.25 + 0.55 * chargeFrac;
+		} else if (f.frame <= startup + active) {
+			fade = 1.0;
+		} else {
+			fade = Math.max(0.0, 1.0 - (f.frame - startup - active) / (recovery * 0.65));
 		}
-		const marks = big ? 6 : 4;
-		for (let i = 0; i < marks; i++) {
-			const ang = (i / marks) * TAU + t * 2.4;
-			const px = cx + Math.cos(ang) * r;
-			const py = cy + Math.sin(ang) * r * 0.78;
-			this._drawCircle(new Vector2(px, py), big ? 3.2 : 2.4, i % 2 === 0 ? col_a : col_b);
+
+		const colGreen = Color.fromHex("3dff9e");
+		const colCyan = Color.fromHex("00e5ff");
+		const colGold = Color.fromHex("ffd166");
+
+		if (!isStar) {
+			// YOSER: líneas horizontales de sonido por todo el mapa.
+			if (inStartup) {
+				const r = (12.0 + 26.0 * chargeFrac) * bs;
+				this._drawArc(new Vector2(cx, cy), r, 0.0, TAU, colGreen.withAlpha(fade), 2.5);
+				this._drawLine(new Vector2(cx - r * 2.2, cy), new Vector2(cx + r * 2.2, cy), colCyan.withAlpha(fade * 0.8), 3.0, true);
+				return;
+			}
+
+			const xMin = -160.0;
+			const xMax = Fighter.WORLD_W + 160.0;
+			const beamAlpha = 0.24 * fade;
+			this._drawRect(new Rect2(xMin, cy - hh * 0.5, xMax - xMin, hh), colGreen.withAlpha(beamAlpha), true);
+			this._drawLine(new Vector2(xMin, cy), new Vector2(xMax, cy), Color.WHITE.withAlpha(0.85 * fade), 4.0 * fade);
+
+			// 3 líneas horizontales acústicas con ondas de sonido por todo el mapa.
+			const waves = [
+				{ col: colGreen, amp: 13.0, freq: 0.055, speed: 0.55, w: 3.5 },
+				{ col: colCyan, amp: 9.0, freq: 0.085, speed: -0.7, w: 2.5 },
+				{ col: colGold, amp: 6.0, freq: 0.12, speed: 0.9, w: 2.0 },
+			];
+			const phaseT = f.frame * 0.4;
+			for (let wi = 0; wi < waves.length; wi++) {
+				const wv = waves[wi];
+				const pts = [];
+				for (let x = xMin; x <= xMax; x += 22.0) {
+					const dist = Math.abs(x - cx);
+					const env = 0.55 + 0.45 * Math.cos(dist * 0.008 - phaseT);
+					const yOff = Math.sin(dist * wv.freq - phaseT * wv.speed + wi * 1.4) * wv.amp * env * fade;
+					pts.push(new Vector2(x, cy + yOff));
+				}
+				this._drawPolyline(pts, wv.col.withAlpha(0.92 * fade), wv.w);
+			}
+
+			const coreR = (20.0 + (f.frame - startup) * 5.0) * bs;
+			this._drawCircle(new Vector2(cx, cy), coreR * 0.45, Color.WHITE.withAlpha(0.75 * fade));
+			this._drawArc(new Vector2(cx, cy), coreR, 0.0, TAU, colCyan.withAlpha(0.7 * fade), 2.5);
+			return;
 		}
+
+		// YAGO: estrella de reina de ajedrez (8 direcciones) por todo el mapa.
+		const L = 2100.0;
+		const dirs = [
+			[1, 0], [-1, 0], [0, 1], [0, -1],
+			[Math.SQRT1_2, Math.SQRT1_2], [-Math.SQRT1_2, -Math.SQRT1_2],
+			[Math.SQRT1_2, -Math.SQRT1_2], [-Math.SQRT1_2, Math.SQRT1_2],
+		];
+		const axes = [
+			[1, 0], [0, 1],
+			[Math.SQRT1_2, Math.SQRT1_2], [Math.SQRT1_2, -Math.SQRT1_2],
+		];
+
+		if (inStartup) {
+			// Carga más lenta: líneas guía de estrella de reina y anillo giratorio.
+			const pulse = 0.55 + 0.45 * Math.sin(f.frame * 0.65);
+			for (const [ax, ay] of axes) {
+				const p1 = new Vector2(cx - ax * L, cy - ay * L);
+				const p2 = new Vector2(cx + ax * L, cy + ay * L);
+				this._drawLine(p1, p2, colCyan.withAlpha(0.16 + 0.34 * chargeFrac * pulse), 2.0 + 3.0 * chargeFrac);
+			}
+			const ringR = lerp(42.0, 14.0, chargeFrac) * bs;
+			this._drawCircle(new Vector2(cx, cy), 14.0 * chargeFrac * bs, colGold.withAlpha(0.75));
+			this._drawArc(new Vector2(cx, cy), ringR, 0.0, TAU, colGreen.withAlpha(0.9), 3.0);
+			for (let i = 0; i < 8; i++) {
+				const ang = i * (TAU / 8.0) + f.frame * 0.14;
+				const sp = new Vector2(cx + Math.cos(ang) * ringR, cy + Math.sin(ang) * ringR);
+				this._drawCircle(sp, 3.2, i % 2 === 0 ? colGold : colCyan);
+			}
+			return;
+		}
+
+		// Explosión estrella reina por todo el mapa.
+		const burst = f.frame - startup;
+		for (const [ax, ay] of axes) {
+			const p1 = new Vector2(cx - ax * L, cy - ay * L);
+			const p2 = new Vector2(cx + ax * L, cy + ay * L);
+			this._drawLine(p1, p2, colGreen.withAlpha(0.32 * fade), hh * fade, true);
+			this._drawLine(p1, p2, colCyan.withAlpha(0.72 * fade), hh * 0.48 * fade, true);
+			this._drawLine(p1, p2, Color.WHITE.withAlpha(0.92 * fade), 6.0 * fade, true);
+		}
+
+		// Ondas sonoras viajando a lo largo de los 8 rayos de la reina.
+		for (let ri = 0; ri < dirs.length; ri++) {
+			const [dx, dy] = dirs[ri];
+			const nx = -dy;
+			const ny = dx;
+			const pts = [];
+			for (let d = 0; d <= 1400; d += 35) {
+				const w = Math.sin(d * 0.05 - burst * 0.65 + ri) * 8.0 * fade;
+				pts.push(new Vector2(cx + dx * d + nx * w, cy + dy * d + ny * w));
+			}
+			this._drawPolyline(pts, (ri % 2 === 0 ? colGold : colGreen).withAlpha(0.85 * fade), 2.5);
+		}
+
+		const starR = (26.0 + burst * 4.5) * bs;
+		this._drawCircle(new Vector2(cx, cy), starR * 0.65, colGold.withAlpha(0.45 * fade));
+		this._drawCircle(new Vector2(cx, cy), 14.0 * fade * bs, Color.WHITE.withAlpha(0.95 * fade));
 	}
 
 	_draw_fighter(f) {

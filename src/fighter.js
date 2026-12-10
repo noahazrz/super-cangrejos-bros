@@ -1,4 +1,4 @@
-import { Color, Rect2, clamp, lerp } from "./core.js";
+import { Color, Rect2, Vector2, clamp, lerp } from "./core.js";
 
 export class Fighter {
 	static St = Object.freeze({
@@ -287,37 +287,36 @@ export class Fighter {
 			Fighter.tweak(m, "kick", "crouch", { startup: 7, active: 5, recovery: 14, dmg: 10, stun: 18, reach: 88.0, hy: -30.0, hh: 32.0, push: 9.0, knockdown: true });
 			Fighter.tweak(m, "kick", "down", { startup: 7, active: 5, recovery: 14, dmg: 10, stun: 18, reach: 88.0, hy: -30.0, hh: 32.0, push: 9.0, knockdown: true });
 		} else if (key === "YOSERYAGO") {
-			// Futaba pelea con ondas de datos: YAGO es una onda corta y rápida,
-			// YOSER una onda expansiva lenta que golpea alrededor suyo.
-			const yago = { startup: 3, active: 4, recovery: 7, dmg: 7, stun: 14, reach: 220.0, hy: -142.0, hh: 132.0, push: 7.5 };
+			// Futaba pelea con ondas de datos:
+			// YOSER (kick) lanza líneas horizontales de sonido por todo el mapa.
+			// YAGO (punch) tarda algo más y desata una estrella de 8 rayos (reina de ajedrez) por todo el mapa.
+			const yago = { startup: 22, active: 9, recovery: 18, dmg: 17, stun: 23, reach: Fighter.WORLD_W, hy: -44.0, hh: 36.0, push: 14.5 };
 			Fighter.tweak(m, "punch", "stand", { ...yago });
 			Fighter.tweak(m, "punch", "side", { ...yago });
-			Fighter.tweak(m, "punch", "up", { startup: 4, active: 4, recovery: 8, dmg: 9, stun: 15, reach: 200.0, hy: -240.0, hh: 150.0, push: 9.0 });
-			Fighter.tweak(m, "punch", "crouch", { startup: 3, active: 4, recovery: 7, dmg: 7, stun: 13, reach: 200.0, hy: -84.0, hh: 80.0, push: 6.5 });
-			Fighter.tweak(m, "punch", "down", { startup: 3, active: 4, recovery: 7, dmg: 7, stun: 13, reach: 200.0, hy: -84.0, hh: 80.0, push: 6.5 });
-			Fighter.tweak(m, "punch", "air", { startup: 3, active: 5, recovery: 8, dmg: 8, stun: 14, reach: 200.0, hy: -122.0, hh: 122.0, push: 7.5 });
-			Fighter.tweak(m, "punch", "air_side", { startup: 3, active: 5, recovery: 8, dmg: 8, stun: 14, reach: 200.0, hy: -122.0, hh: 122.0, push: 7.5 });
-			Fighter.tweak(m, "punch", "air_up", { startup: 4, active: 5, recovery: 8, dmg: 10, stun: 16, reach: 190.0, hy: -244.0, hh: 152.0, push: 9.5 });
-			Fighter.tweak(m, "punch", "air_down", { startup: 3, active: 5, recovery: 8, dmg: 8, stun: 14, reach: 200.0, hy: -72.0, hh: 92.0, push: 7.0 });
+			Fighter.tweak(m, "punch", "up", { ...yago, hy: -62.0, dmg: 18 });
+			Fighter.tweak(m, "punch", "crouch", { ...yago, hy: -24.0, dmg: 16 });
+			Fighter.tweak(m, "punch", "down", { ...yago, hy: -24.0, dmg: 16 });
+			Fighter.tweak(m, "punch", "air", { ...yago });
+			Fighter.tweak(m, "punch", "air_side", { ...yago });
+			Fighter.tweak(m, "punch", "air_up", { ...yago, hy: -62.0, dmg: 18 });
+			Fighter.tweak(m, "punch", "air_down", { ...yago, hy: -24.0, dmg: 16 });
 
-			const yoser = { startup: 9, active: 5, recovery: 16, dmg: 17, stun: 23, reach: 300.0, hy: -165.0, hh: 162.0, push: 16.0, knockdown: true };
+			const yoser = { startup: 6, active: 8, recovery: 14, dmg: 14, stun: 20, reach: Fighter.WORLD_W, hy: -44.0, hh: 36.0, push: 12.5 };
 			Fighter.tweak(m, "kick", "stand", { ...yoser });
 			Fighter.tweak(m, "kick", "side", { ...yoser });
-			Fighter.tweak(m, "kick", "up", { startup: 8, active: 5, recovery: 17, dmg: 15, stun: 22, reach: 280.0, hy: -255.0, hh: 175.0, push: 14.0, knockdown: true });
-			Fighter.tweak(m, "kick", "crouch", { startup: 9, active: 5, recovery: 16, dmg: 14, stun: 21, reach: 300.0, hy: -90.0, hh: 90.0, push: 12.5, knockdown: true });
-			Fighter.tweak(m, "kick", "down", { startup: 9, active: 5, recovery: 16, dmg: 14, stun: 21, reach: 300.0, hy: -90.0, hh: 90.0, push: 12.5, knockdown: true });
-			Fighter.tweak(m, "kick", "air", { startup: 7, active: 6, recovery: 14, dmg: 14, stun: 21, reach: 280.0, hy: -152.0, hh: 152.0, push: 13.0 });
-			Fighter.tweak(m, "kick", "air_side", { startup: 7, active: 6, recovery: 14, dmg: 14, stun: 21, reach: 280.0, hy: -152.0, hh: 152.0, push: 13.0 });
-			Fighter.tweak(m, "kick", "air_up", { startup: 7, active: 6, recovery: 15, dmg: 15, stun: 22, reach: 270.0, hy: -250.0, hh: 172.0, push: 14.0 });
-			Fighter.tweak(m, "kick", "air_down", { startup: 7, active: 6, recovery: 14, dmg: 13, stun: 20, reach: 280.0, hy: -60.0, hh: 132.0, push: 11.0 });
+			Fighter.tweak(m, "kick", "up", { ...yoser, hy: -62.0, dmg: 14 });
+			Fighter.tweak(m, "kick", "crouch", { ...yoser, hy: -24.0, dmg: 13 });
+			Fighter.tweak(m, "kick", "down", { ...yoser, hy: -24.0, dmg: 13 });
+			Fighter.tweak(m, "kick", "air", { ...yoser });
+			Fighter.tweak(m, "kick", "air_side", { ...yoser });
+			Fighter.tweak(m, "kick", "air_up", { ...yoser, hy: -62.0, dmg: 14 });
+			Fighter.tweak(m, "kick", "air_down", { ...yoser, hy: -24.0, dmg: 13 });
 
-			// Tamaño reducido a 2/3: se escalan solo las cajas de golpe (alcance y posición),
-			// no el daño, el empuje, los frames ni la velocidad.
+			// Tamaño reducido a 2/3: solo se alinea la altura vertical al cuerpo pequeño;
+			// las líneas horizontales y la estrella reina cruzan todo el mapa.
 			for (const kind of ["punch", "kick"]) {
 				for (const mv of Object.values(m[kind])) {
-					mv.reach *= Fighter.YOSE_SCALE;
 					mv.hy *= Fighter.YOSE_SCALE;
-					mv.hh *= Fighter.YOSE_SCALE;
 				}
 			}
 		}
@@ -379,8 +378,8 @@ export class Fighter {
 				desc = "Aguijón de largo alcance. Ataca hacia ABAJO en el aire para hacer POGO y rebotar sobre el rival. ¡Encadena pogos!";
 				break;
 			case "YOSERYAGO":
-				role = "HACKER / ONDAS DE DATOS";
-				desc = "YAGO lanza una onda corta rapidísima y YOSER una onda expansiva que golpea a su alrededor. Pulsa ATACAR o Y/U/Enter para abrir el teclado.";
+				role = "HACKER / ONDAS DE SONIDO";
+				desc = "YOSER lanza líneas horizontales de sonido por todo el mapa. YAGO tarda algo más y dispara una estrella de reina de ajedrez por todo el mapa. Pulsa ATACAR o Y/U/Enter.";
 				break;
 		}
 
@@ -768,6 +767,11 @@ export class Fighter {
 		return new Rect2(this.x - 18.0 * k, this.y - 110.0 * k, 36.0 * k, 110.0 * k);
 	}
 
+	yose_beam_center() {
+		const dt = this.data();
+		return new Vector2(this.x, this.y + Number(dt.hy ?? -44.0 * Fighter.YOSE_SCALE));
+	}
+
 	atk_rect() {
 		const dt = this.data();
 		const w = Number(dt.reach ?? 60.0);
@@ -777,14 +781,43 @@ export class Fighter {
 			const ry = this.y - 28.0 - h * 0.5 + this.dash_dir_y * 12.0;
 			return new Rect2(rx, ry, w, h);
 		}
+		if (this.is_yoseryago()) {
+			const c = this.yose_beam_center();
+			const hh = Number(dt.hh ?? 36.0);
+			if (this.state === Fighter.St.PUNCH) {
+				return new Rect2(0.0, 0.0, Fighter.WORLD_W, Fighter.WORLD_H);
+			}
+			return new Rect2(0.0, c.y - hh * 0.5, Fighter.WORLD_W, hh);
+		}
 		let rx;
-		if (this.is_yoseryago() || this.stance === "up" || this.stance === "air_up" || this.stance === "down" || this.stance === "crouch" || this.stance === "air_down") {
-			// Las ondas de Futaba salen de su cuerpo en todas direcciones.
+		if (this.stance === "up" || this.stance === "air_up" || this.stance === "down" || this.stance === "crouch" || this.stance === "air_down") {
 			rx = this.x - w * 0.5;
 		} else {
 			rx = this.facing === 1 ? this.x + 8.0 : this.x - 8.0 - w;
 		}
 		return new Rect2(rx, this.y + Number(dt.hy ?? -90.0), w, Number(dt.hh ?? 30.0));
+	}
+
+	atk_hits(rect) {
+		if (!this.is_yoseryago() || this.state !== Fighter.St.PUNCH) {
+			return this.atk_rect().intersects(rect);
+		}
+		// YAGO: estrella de reina de ajedrez (horizontal, vertical y dos diagonales por todo el mapa).
+		const dt = this.data();
+		const r = Number(dt.hh ?? 36.0) * 0.5;
+		const c = this.yose_beam_center();
+		const x0 = rect.position.x;
+		const y0 = rect.position.y;
+		const x1 = rect.end.x;
+		const y1 = rect.end.y;
+		if (y1 >= c.y - r && y0 <= c.y + r) return true;
+		if (x1 >= c.x - r && x0 <= c.x + r) return true;
+		const diagMargin = r * Math.SQRT2;
+		const d1 = c.x - c.y;
+		if ((x0 - y1) - d1 <= diagMargin && (x1 - y0) - d1 >= -diagMargin) return true;
+		const d2 = c.x + c.y;
+		if ((x0 + y0) - d2 <= diagMargin && (x1 + y1) - d2 >= -diagMargin) return true;
+		return false;
 	}
 
 	grab_active() {
@@ -1055,15 +1088,6 @@ export class Fighter {
 			}
 		}
 
-		if (p_left) {
-			if (this.tap_l_timer > 0 && this.char_name.toUpperCase() !== "FRAGA") this.dashing = true;
-			this.tap_l_timer = 15;
-		}
-		if (p_right) {
-			if (this.tap_r_timer > 0 && this.char_name.toUpperCase() !== "FRAGA") this.dashing = true;
-			this.tap_r_timer = 15;
-		}
-
 		let double_down = false;
 		if (p_down) {
 			if (this.tap_d_timer > 0) double_down = true;
@@ -1071,7 +1095,7 @@ export class Fighter {
 		}
 
 		const dirx = (this.inp.right ? 1 : 0) - (this.inp.left ? 1 : 0);
-		if (dirx === 0) this.dashing = false;
+		this.dashing = false;
 
 		this.prev = { ...this.inp };
 		this.frame += 1;
