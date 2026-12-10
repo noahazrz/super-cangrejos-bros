@@ -8,6 +8,24 @@ export class BotAI {
 		DIFICIL: 2,
 	});
 
+	static _stage_bounds(me) {
+		const main = (me.platforms && me.platforms.length > 0) ? me.platforms[0] : null;
+		const stage_l = main ? main.position.x : 320.0;
+		const stage_r = main ? main.end.x : 1216.0;
+		const stage_y = main ? main.position.y : 600.0;
+		return { stage_l, stage_r, stage_y, center_x: (stage_l + stage_r) * 0.5 };
+	}
+
+	static _has_floor_below(me) {
+		if (!me.platforms || me.platforms.length === 0) return true;
+		for (const r of me.platforms) {
+			if (r.position.y >= me.y - 4.0 && me.x >= r.position.x + 12.0 && me.x <= r.end.x - 12.0) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	static decide_input(me, opp, difficulty = BotAI.Difficulty.MEDIO) {
 		const i = {
 			left: false, right: false, up: false, down: false,
@@ -20,17 +38,16 @@ export class BotAI {
 		const away = opp.x > me.x ? "left" : "right";
 		let fresh = false;
 
-		const offstage_left = me.x < 360.0;
-		const offstage_right = me.x > 1176.0;
-		const offstage_deep = me.y > 610.0;
+		const { stage_l, stage_r, stage_y, center_x } = BotAI._stage_bounds(me);
+		const offstage_deep = me.y > stage_y + 10.0;
+		const no_floor = !me.on_ground && !BotAI._has_floor_below(me);
 
-		if (!me.on_ground && (offstage_left || offstage_right || offstage_deep)) {
-			const center_x = 768.0;
-			const target_ledge_x = me.x < center_x ? 430.0 : 1100.0;
+		if (!me.on_ground && (offstage_deep || no_floor)) {
+			const target_ledge_x = me.x < center_x ? (stage_l + 70.0) : (stage_r - 70.0);
 			const steer_dir = me.x < target_ledge_x ? "right" : "left";
 			i[steer_dir] = true;
 
-			if (me.is_madeline() && me.dash_charges > 0 && (me.jumps_left === 0 || me.y > 570.0 || offstage_deep) && me.state !== Fighter.St.KICK) {
+			if (me.is_madeline() && me.dash_charges > 0 && (me.jumps_left === 0 || me.y > stage_y - 30.0 || offstage_deep) && me.state !== Fighter.St.KICK) {
 				i.kick = true;
 				i.up = true;
 				return i;
@@ -56,12 +73,12 @@ export class BotAI {
 					}
 					break;
 				case BotAI.Difficulty.DIFICIL:
-					if ((me.y > 540.0 || Math.abs(me.x - target_ledge_x) > 120.0) && me.jumps_left > 0) {
+					if ((me.y > stage_y - 60.0 || Math.abs(me.x - target_ledge_x) > 120.0) && me.jumps_left > 0) {
 						if (me.vy > -2.0) {
 							i.jump = true;
 							i.up = true;
 						}
-					} else if (!me.air_attacked && (me.jumps_left === 0 || me.y > 590.0)) {
+					} else if (!me.air_attacked && (me.jumps_left === 0 || me.y > stage_y - 10.0)) {
 						i.kick = true;
 						i.up = true;
 					}
@@ -101,7 +118,7 @@ export class BotAI {
 					} else if (opp.damage_percent > 105.0) {
 						i.up = true;
 					} else {
-						const throw_to_edge = me.x < 768.0 ? "left" : "right";
+						const throw_to_edge = me.x < center_x ? "left" : "right";
 						i[throw_to_edge] = true;
 					}
 					break;
@@ -209,6 +226,11 @@ export class BotAI {
 						} else {
 							me.bot_action = "approach";
 						}
+						return BotAI._execute_action(me, opp, i, fresh, toward, away, dy);
+					}
+
+					if (dy < -110.0 && me.on_ground) {
+						me.bot_action = r < 0.6 ? "jump_kick" : "double_jump_approach";
 						return BotAI._execute_action(me, opp, i, fresh, toward, away, dy);
 					}
 

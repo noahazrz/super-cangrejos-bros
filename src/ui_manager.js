@@ -1,8 +1,8 @@
 import { isValidIntString } from "./core.js";
-import { Fighter } from "./fighter.js?v=0.10.3";
+import { Fighter } from "./fighter.js?v=0.12.0";
 import { ACTION_LABELS, ACTION_ORDER } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.10.3";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.0";
 
 function esc(str) {
 	return String(str ?? "")
@@ -577,6 +577,11 @@ export class UIManager {
 			const isClient = isOnline && !NetworkManager.is_host;
 			const st = a.stages[a.stage_idx];
 			const bgUrl = a._get_bg_url(st.image);
+			const pageSize = 12;
+			const totalPages = Math.max(1, Math.ceil(a.stages.length / pageSize));
+			const stagePage = Math.floor(a.stage_idx / pageSize);
+			const pageStart = stagePage * pageSize;
+			const pageStages = a.stages.slice(pageStart, pageStart + pageSize);
 			const p1c = a.chars[a.p1_idx];
 			const p2c = a.chars[a.p2_idx];
 			const p1Url = this._portraitUrl(p1c.name);
@@ -586,11 +591,11 @@ export class UIManager {
 			const p2Tag = isOnline ? "J2 ONLINE" : (a.vs_bot ? "CPU" : "JUGADOR 2");
 
 			this.frontMenu.innerHTML = `
-				<div class="ac-arena-bg" style="background-image:url('${esc(bgUrl)}')"></div>
+				<div class="ac-arena-bg" ${bgUrl ? `style="background-image:url('${esc(bgUrl)}')"` : ""}></div>
 				<header class="ac-select-header">
 					<button type="button" class="ac-menu-back" data-cmd="back" ${isClient ? "disabled" : ""} aria-label="Volver">← <span>ATRÁS</span></button>
 					<div>
-						<span class="ac-eyebrow">PREPARACIÓN DEL COMBATE</span>
+						<span class="ac-eyebrow">PREPARACIÓN DEL COMBATE · PÁGINA ${stagePage + 1} / ${totalPages}</span>
 						<h1>ELIGE EL ESCENARIO</h1>
 					</div>
 					<span class="ac-wordmark">CANGREJOS<span>BROS</span><i>✦</i></span>
@@ -607,24 +612,35 @@ export class UIManager {
 							${p2Url ? `<img class="${this._isPixelChar(p2c.name) ? "is-pixel" : ""}" src="${esc(p2Url)}" alt="">` : ""}
 						</div>
 					</div>
-					<div class="ac-arena-window" style="background-image:url('${esc(bgUrl)}')">
+					<div class="ac-arena-window ${st.placeholder ? "is-placeholder" : ""}" ${bgUrl ? `style="background-image:url('${esc(bgUrl)}')"` : ""}>
 						<span class="ac-arena-number">${String(a.stage_idx + 1).padStart(2, "0")} / ${String(a.stages.length).padStart(2, "0")}</span>
-						<div>
+						<div class="ac-arena-schematic">
+							${this._renderStageSchematicSvg(st)}
+							${st.mechanic ? `<span class="ac-arena-mechanic">${esc(st.mechanic)}</span>` : ""}
+						</div>
+						<div class="ac-arena-copy">
 							<small>${esc(st.location.toUpperCase())} · ${esc(st.sub)}</small>
 							<h2>${esc(st.name)}</h2>
 						</div>
 						<span class="ac-arena-day">✦ ${esc(st.desc)}</span>
 					</div>
-					<div class="ac-arena-tiles" role="group" aria-label="Escenarios">
-						${a.stages.map((s, i) => {
-							const sUrl = a._get_bg_url(s.image);
-							return `
-								<button type="button" class="ac-arena-tile ${i === a.stage_idx ? "selected" : ""}" data-stage="${i}" ${isClient ? "disabled" : ""} aria-pressed="${i === a.stage_idx}">
-									<img src="${esc(sUrl)}" alt="">
-									<span>${esc(s.name)}</span>
-								</button>
-							`;
-						}).join("")}
+					<div class="ac-arena-tiles-wrap">
+						<button type="button" class="ac-arena-page-btn is-prev" data-stage-page="-1" ${isClient || stagePage <= 0 ? "disabled" : ""} aria-label="Página anterior de escenarios" title="Página anterior">‹</button>
+						<div class="ac-arena-tiles" role="group" aria-label="Escenarios página ${stagePage + 1}">
+							${pageStages.map((s, localIdx) => {
+								const i = pageStart + localIdx;
+								const sUrl = a._get_bg_url(s.image);
+								const tag = this._stageTileTag(s);
+								return `
+									<button type="button" class="ac-arena-tile ${i === a.stage_idx ? "selected" : ""} ${s.placeholder ? "is-placeholder" : ""}" data-stage="${i}" ${isClient ? "disabled" : ""} aria-pressed="${i === a.stage_idx}">
+										${sUrl ? `<img src="${esc(sUrl)}" alt="">` : `<i class="ac-arena-ph">#${i + 1}</i>`}
+										${tag ? `<b class="ac-arena-tile-tag">${esc(tag)}</b>` : ""}
+										<span>${esc(s.name)}</span>
+									</button>
+								`;
+							}).join("")}
+						</div>
+						<button type="button" class="ac-arena-page-btn is-next ${stagePage < totalPages - 1 ? "is-highlight" : ""}" data-stage-page="1" ${isClient || stagePage >= totalPages - 1 ? "disabled" : ""} aria-label="Más escenarios" title="Más escenarios">›</button>
 					</div>
 					<div class="ac-match-options">
 						<div>
@@ -678,6 +694,19 @@ export class UIManager {
 					}
 				});
 			});
+			this.frontMenu.querySelectorAll("[data-stage-page]").forEach((btn) => {
+				const delta = Number(btn.dataset.stagePage);
+				btn.addEventListener("click", () => {
+					if (isClient) return;
+					a.audio.unlock();
+					const targetPage = Math.max(0, Math.min(totalPages - 1, stagePage + delta));
+					if (targetPage !== stagePage) {
+						a.stage_idx = targetPage * pageSize;
+						a._play_sfx(["menu_move"]);
+						if (isOnline && NetworkManager.is_host) a._send_menu_state();
+					}
+				});
+			});
 			this.frontMenu.querySelectorAll("[data-diff]").forEach((btn) => {
 				const d = Number(btn.dataset.diff);
 				btn.addEventListener("click", () => {
@@ -688,6 +717,41 @@ export class UIManager {
 				});
 			});
 		}
+	}
+
+	_stageTileTag(st) {
+		if (st.placeholder) return "PRONTO";
+		if (st.wind) return "BRISA";
+		if (st.moving && Object.keys(st.moving).length > 0) return "MÓVIL";
+		const count = Math.max(0, (st.platforms?.length || 1) - 1);
+		if (count === 0) return "0 PLAT";
+		return `${count} PLAT`;
+	}
+
+	_renderStageSchematicSvg(st) {
+		const m = st.main_stage;
+		const moving = st.moving || {};
+		let shapes = `<rect x="${m.position.x}" y="${m.position.y}" width="${m.size.x}" height="${m.size.y + 8}" rx="4" fill="#ebc487" opacity="0.95"/>`;
+		const plats = st.platforms || [];
+		for (let i = 1; i < plats.length; i++) {
+			const r = plats[i];
+			const mv = moving[i];
+			if (mv) {
+				if (mv.axis === "x") {
+					shapes += `<line x1="${r.position.x - mv.amp}" y1="${r.position.y + 6}" x2="${r.position.x + r.size.x + mv.amp}" y2="${r.position.y + 6}" stroke="#ffd166" stroke-width="6" stroke-dasharray="18 14" opacity="0.55"/>`;
+				} else if (mv.axis === "y") {
+					const cx = r.position.x + r.size.x * 0.5;
+					shapes += `<line x1="${cx}" y1="${r.position.y - mv.amp}" x2="${cx}" y2="${r.position.y + mv.amp}" stroke="#ffd166" stroke-width="6" stroke-dasharray="14 12" opacity="0.55"/>`;
+				}
+				shapes += `<rect x="${r.position.x}" y="${r.position.y}" width="${r.size.x}" height="16" rx="4" fill="#ffd166"/>`;
+			} else {
+				shapes += `<rect x="${r.position.x}" y="${r.position.y}" width="${r.size.x}" height="14" rx="3" fill="#8ae8ff" opacity="0.92"/>`;
+			}
+		}
+		if (st.wind) {
+			shapes += `<path d="M520 340 H940 M600 390 H1020" stroke="#8ae8ff" stroke-width="8" stroke-linecap="round" opacity="0.7"/>`;
+		}
+		return `<svg viewBox="160 260 1216 400" aria-hidden="true">${shapes}</svg>`;
 	}
 
 	_renderStocksHtml(f) {
@@ -740,7 +804,7 @@ export class UIManager {
 		els.clock.classList.toggle("is-low", totalSec <= 30);
 
 		els.stageName.textContent = st.name;
-		els.stageSub.textContent = `${st.location.toUpperCase()} · ${st.sub.toUpperCase()}`;
+		els.stageSub.textContent = `${st.location.toUpperCase()} · ${(st.mechanic || st.sub).toUpperCase()}`;
 
 		let hint = "";
 		if (!a.round_over) {

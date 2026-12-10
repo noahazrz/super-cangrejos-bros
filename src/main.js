@@ -5,8 +5,8 @@ import {
 	isTouchDevice, isValidIntString, lerp, randfRange, randiRange, resPath,
 } from "./core.js";
 import { DiscordRPC } from "./discord_rpc.js";
-import { Duel3D } from "./duel3d.js?v=0.10.3";
-import { Fighter } from "./fighter.js?v=0.10.3";
+import { Duel3D } from "./duel3d.js?v=0.12.0";
+import { Fighter } from "./fighter.js?v=0.12.0";
 import {
 	ACTION_ORDER, DEFAULT_P1_KEYS, DEFAULT_P1_PAD, DEFAULT_P2_KEYS, DEFAULT_P2_PAD,
 	InputManager, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y,
@@ -17,13 +17,13 @@ import {
 	setMouseButton, setPhysicalKey,
 } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { NetworkUI } from "./network_ui.js?v=0.10.3";
-import { Renderer2D } from "./renderer2d.js?v=0.10.3";
+import { NetworkUI } from "./network_ui.js?v=0.12.0";
+import { Renderer2D } from "./renderer2d.js?v=0.12.0";
 import { StageData } from "./stage_data.js";
-import { TouchControls } from "./touch_controls.js?v=0.10.3";
-import { TypingKeyboard } from "./typing_keyboard.js?v=0.10.3";
-import { UIManager } from "./ui_manager.js?v=0.10.3";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.10.3";
+import { TouchControls } from "./touch_controls.js?v=0.12.0";
+import { TypingKeyboard } from "./typing_keyboard.js?v=0.12.0";
+import { UIManager } from "./ui_manager.js?v=0.12.0";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.0";
 
 const W = 1152.0;
 const H = 648.0;
@@ -219,10 +219,18 @@ const KNOWN_BACKGROUNDS = new Map([
 	["ciudad", "backgrounds/ciudad.png"],
 	["delfin", "backgrounds/delfin.png"],
 	["desierto", "backgrounds/desierto.png"],
+	["dio_escaleras", "backgrounds/dio_escaleras.jpg"],
+	["el_pozon", "backgrounds/el_pozon.jpg"],
 	["gijon", "backgrounds/gijon.png"],
+	["gran_via_madrid", "backgrounds/gran_via_madrid.jpg"],
 	["la_rocica", "backgrounds/la_rocica.jpg"],
+	["las_vegas", "backgrounds/las_vegas.jpg"],
+	["llaranes", "backgrounds/llaranes.jpg"],
+	["mondstadt", "backgrounds/mondstadt.jpg"],
 	["oviedo", "backgrounds/oviedo.jpg"],
+	["oviedo_bares", "backgrounds/oviedo_bares.jpg"],
 	["sonia", "backgrounds/sonia.png"],
+	["uniovi_ciencias", "backgrounds/uniovi_ciencias.jpg"],
 ]);
 
 const Page = Object.freeze({
@@ -271,6 +279,9 @@ class SuperCangrejosApp {
 
 		this.stages = StageData.STAGES;
 		this.stage_idx = 0;
+		this.stage_tick = 0;
+		this.stage_wind = 0.0;
+		this.active_platforms = StageData.create_active_platforms(this.stages[0], 0);
 		this.page = Page.MODE;
 		this.previous_page = Page.MODE;
 		this.mode_idx = 0;
@@ -607,7 +618,9 @@ class SuperCangrejosApp {
 	}
 
 	_get_bg_url(path) {
+		if (!path) return "";
 		const rel = resPath(path);
+		if (!rel) return "";
 		const file = rel.split("/").pop() || "";
 		const stem = file.replace(/\.[^/.]+$/, "");
 		return KNOWN_BACKGROUNDS.get(stem) || rel;
@@ -630,11 +643,16 @@ class SuperCangrejosApp {
 	}
 
 	_get_bg_texture(path) {
+		if (!path) return null;
 		if (this.bg_cache.has(path)) {
 			const cached = this.bg_cache.get(path);
 			return cached && cached.complete && cached.naturalWidth > 0 ? cached : null;
 		}
 		const resolved = this._get_bg_url(path);
+		if (!resolved) {
+			this.bg_cache.set(path, null);
+			return null;
+		}
 		const img = new Image();
 		img.src = resolved;
 		this.bg_cache.set(path, img);
@@ -894,11 +912,32 @@ class SuperCangrejosApp {
 			case Page.STAGE_SELECT: {
 				if (NetworkManager.is_online && !NetworkManager.is_host) return;
 				const n = this.stages.length;
+				const pageSize = 12;
+				const totalPages = Math.max(1, Math.ceil(n / pageSize));
+				const page = Math.floor(this.stage_idx / pageSize);
+				const local = this.stage_idx % pageSize;
+				const col = local % 4;
+				const row = Math.floor(local / 4);
 				const prev = this.stage_idx;
-				if (dir === "left") this.stage_idx = (this.stage_idx - 1 + n) % n;
-				else if (dir === "right") this.stage_idx = (this.stage_idx + 1) % n;
-				else if (dir === "up") this.stage_idx = (this.stage_idx - 4 + n) % n;
-				else if (dir === "down") this.stage_idx = (this.stage_idx + 4) % n;
+				if (dir === "left") {
+					if (col > 0) this.stage_idx -= 1;
+					else {
+						const prevPage = (page - 1 + totalPages) % totalPages;
+						this.stage_idx = Math.min(n - 1, prevPage * pageSize + row * 4 + 3);
+					}
+				} else if (dir === "right") {
+					if (col < 3 && this.stage_idx + 1 < n) this.stage_idx += 1;
+					else {
+						const nextPage = (page + 1) % totalPages;
+						this.stage_idx = Math.min(n - 1, nextPage * pageSize + row * 4);
+					}
+				} else if (dir === "up") {
+					const nr = (row + 2) % 3;
+					this.stage_idx = Math.min(n - 1, page * pageSize + nr * 4 + col);
+				} else if (dir === "down") {
+					const nr = (row + 1) % 3;
+					this.stage_idx = Math.min(n - 1, page * pageSize + nr * 4 + col);
+				}
 				if (this.stage_idx !== prev) this._play_sfx(["menu_move"]);
 				break;
 			}
@@ -1368,8 +1407,9 @@ class SuperCangrejosApp {
 		this.p2.x = 936.0;
 		this.p2.y = 500.0;
 		this.p2.facing = -1;
-		this.p1.platforms = this.stages[this.stage_idx].platforms;
-		this.p2.platforms = this.stages[this.stage_idx].platforms;
+		this.stage_tick = 0;
+		this.stage_wind = 0.0;
+		this._sync_stage_platforms();
 		this.p1.label = "P1";
 		this.p2.label = this.vs_bot ? "CPU" : "P2";
 		if (NetworkManager.is_online) this.p2.label = "ONLINE";
@@ -1498,6 +1538,7 @@ class SuperCangrejosApp {
 		}
 
 		if (!NetworkManager.is_online || NetworkManager.is_host) {
+			this._step_stage_dynamics(fighting);
 			this.p1.tick(this.p2);
 			this.p2.tick(this.p1);
 			this._separate();
@@ -1686,6 +1727,7 @@ class SuperCangrejosApp {
 			t: this.time_left, i: this.intro, h: this.hitstop,
 			r: this.round_over, o: this.over_timer, rt: this.result_text,
 			si: this.stage_idx,
+			st_t: this.stage_tick,
 			ul: this.ultimates_live.map(({ owner, hit_cooldown, ...u }) => ({ ...u, o: owner === this.p1 ? 0 : 1 })),
 			ut: this._pack_undertale(),
 			cv: this._pack_carnaval(),
@@ -1744,7 +1786,16 @@ class SuperCangrejosApp {
 		const si = m.si | 0;
 		if (si !== this.stage_idx && this.stages[si]) {
 			this.stage_idx = si;
-			for (const f of fighters) f.platforms = this.stages[si].platforms;
+			this._sync_stage_platforms();
+		}
+		if (m.st_t !== undefined) {
+			this.stage_tick = m.st_t | 0;
+			if (!this.active_platforms || this.active_platforms.length === 0) {
+				this._sync_stage_platforms();
+			} else {
+				StageData.update_platforms(this.active_platforms, this.stage_tick);
+				this.stage_wind = StageData.compute_wind(this.stages[this.stage_idx], this.stage_tick);
+			}
 		}
 		if (Array.isArray(m.ul)) {
 			this.ultimates_live = m.ul.map((u) => ({ ...u, owner: fighters[u.o] }));
@@ -2117,6 +2168,44 @@ class SuperCangrejosApp {
 		this._play_sfx([...this._fx_names(d, "hurt"), ...this._fx_names(d, "hit")]);
 	}
 
+	_sync_stage_platforms() {
+		const st = this.stages[this.stage_idx];
+		this.active_platforms = StageData.create_active_platforms(st, this.stage_tick);
+		this.stage_wind = StageData.compute_wind(st, this.stage_tick);
+		if (this.p1) this.p1.platforms = this.active_platforms;
+		if (this.p2) this.p2.platforms = this.active_platforms;
+	}
+
+	_step_stage_dynamics(applyWind = true) {
+		const st = this.stages[this.stage_idx];
+		if (!this.active_platforms || this.active_platforms.length === 0) {
+			this._sync_stage_platforms();
+		}
+		this.stage_tick += 1;
+		StageData.update_platforms(this.active_platforms, this.stage_tick);
+		this.stage_wind = applyWind ? StageData.compute_wind(st, this.stage_tick) : 0.0;
+
+		const noWindStates = [Fighter.St.GRABBED, Fighter.St.KO, Fighter.St.ULTIMATE, Fighter.St.HOLD, Fighter.St.HIT];
+		for (const f of [this.p1, this.p2]) {
+			if (!f) continue;
+			if (f.on_ground && f.state !== Fighter.St.GRABBED && f.state !== Fighter.St.KO && f.state !== Fighter.St.ULTIMATE) {
+				for (const r of this.active_platforms) {
+					const oldY = r._prevY ?? r.position.y;
+					const oldX = r.position.x - (r._dx ?? 0.0);
+					if (Math.abs(oldY - f.y) < 1.5 && f.x >= oldX - Fighter.PLAT_EDGE && f.x <= oldX + r.size.x + Fighter.PLAT_EDGE) {
+						f.x += (r._dx ?? 0.0);
+						f.y = r.position.y;
+						break;
+					}
+				}
+			}
+			if (applyWind && Math.abs(this.stage_wind) > 0.001 && !noWindStates.includes(f.state)) {
+				const factor = f.on_ground ? 0.25 : 1.0;
+				f.x += this.stage_wind * factor;
+			}
+		}
+	}
+
 	_bot_input(me, opp) {
 		return BotAI.decide_input(me, opp, this.cpu_difficulty);
 	}
@@ -2170,8 +2259,7 @@ class SuperCangrejosApp {
 					break;
 				}
 			}
-			this.p1.platforms = this.stages[this.stage_idx].platforms;
-			this.p2.platforms = this.stages[this.stage_idx].platforms;
+			this._sync_stage_platforms();
 			owner.buff_timer = cfg.buff_duration ?? 600;
 			for (const f of [this.p1, this.p2]) {
 				if (f !== owner) f.debuff_timer = cfg.debuff_duration ?? 600;

@@ -1,8 +1,8 @@
 import { Color, PI, Rect2, TAU, Vector2, clamp, isValidIntString, lerp } from "./core.js";
-import { Fighter } from "./fighter.js?v=0.10.3";
+import { Fighter } from "./fighter.js?v=0.12.0";
 import { InputManager } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.10.3";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.0";
 
 const FONT_FAMILY = '"Segoe UI", system-ui, -apple-system, sans-serif';
 
@@ -763,7 +763,8 @@ export class Renderer2D {
 		this._drawRect(abyss_r, new Color(0.03, 0.02, 0.07, 0.65), true);
 		this._drawLine(new Vector2(0, 720.0), new Vector2(ww, 720.0), Color.fromHex("e63946", 0.3), 3.0);
 
-		const main_r = st.main_stage;
+		const plats = (a.active_platforms && a.active_platforms.length > 0) ? a.active_platforms : st.platforms;
+		const main_r = plats[0] || st.main_stage;
 		const island_bottom = main_r.position.y + 110.0;
 		const island_pts = [
 			new Vector2(main_r.position.x, main_r.position.y + main_r.size.y),
@@ -778,11 +779,53 @@ export class Renderer2D {
 		this._drawRect(new Rect2(main_r.position.x, main_r.position.y, main_r.size.x, 6.0), c, true);
 		this._drawRect(main_r, Color.fromHex("ffd166", 0.8), false, 2.0);
 
-		for (const r of st.platforms) {
-			if (r.equals(main_r)) continue;
+		if (st.wind && Math.abs(a.stage_wind) > 0.05) {
+			const windNorm = clamp(Math.abs(a.stage_wind) / Number(st.wind.amp ?? 0.65), 0.0, 1.0);
+			const dir = a.stage_wind >= 0 ? 1 : -1;
+			const wCol = c.withAlpha(0.14 + 0.24 * windNorm);
+			const tick = a.stage_tick || 0;
+			for (let wi = 0; wi < 10; wi++) {
+				const wy = 210.0 + wi * 38.0 + Math.sin(tick * 0.04 + wi) * 8.0;
+				const span = 75.0 + (wi % 3) * 35.0;
+				const rawX = ((wi * 197.0) + tick * (dir * (7.0 + windNorm * 9.0))) % (ww + 200.0);
+				const wx = rawX < -100.0 ? rawX + ww + 200.0 : rawX - 100.0;
+				this._drawLine(new Vector2(wx, wy), new Vector2(wx + span * dir, wy), wCol, 2.0);
+			}
+		}
+
+		for (let i = 1; i < plats.length; i++) {
+			const r = plats[i];
+			const mv = r._move;
+			if (mv) {
+				if (mv.axis === "x") {
+					const trackL = (r._baseX ?? r.position.x) - mv.amp;
+					const trackR = (r._baseX ?? r.position.x) + r.size.x + mv.amp;
+					const ty = r.position.y + r.size.y * 0.5;
+					this._drawLine(new Vector2(trackL, ty), new Vector2(trackR, ty), c.withAlpha(0.28), 2.0);
+					if (mv.style === "train") {
+						for (let tx = trackL + 16.0; tx < trackR; tx += 36.0) {
+							this._drawLine(new Vector2(tx, ty - 4.0), new Vector2(tx, ty + 4.0), c.withAlpha(0.35), 2.0);
+						}
+					}
+				} else if (mv.axis === "y") {
+					if (mv.style === "wave") {
+						const wavePulse = 0.5 + 0.5 * Math.sin((a.stage_tick || 0) * 0.08 + i);
+						this._drawRect(new Rect2(r.position.x - 6.0, r.end.y, r.size.x + 12.0, 6.0), c.withAlpha(0.22 + 0.14 * wavePulse), true);
+					} else {
+						const minY = (r._baseY ?? r.position.y) - mv.amp;
+						const maxY = (r._baseY ?? r.position.y) + mv.amp + r.size.y;
+						this._drawLine(new Vector2(r.position.x + 8.0, minY), new Vector2(r.position.x + 8.0, maxY), c.withAlpha(0.25), 2.0);
+						this._drawLine(new Vector2(r.end.x - 8.0, minY), new Vector2(r.end.x - 8.0, maxY), c.withAlpha(0.25), 2.0);
+					}
+				}
+			}
 			this._drawRect(r, new Color(0.07, 0.06, 0.15, 0.92), true);
 			this._drawRect(new Rect2(r.position.x, r.position.y, r.size.x, 4.0), c, true);
-			this._drawRect(r, c.withAlpha(0.7), false, 1.5);
+			this._drawRect(r, mv ? Color.fromHex("ffd166", 0.85) : c.withAlpha(0.7), false, 1.5);
+			if (mv && mv.style === "train") {
+				this._drawCircle(new Vector2(r.position.x + 24.0, r.end.y + 3.0), 4.0, Color.fromHex("ffd166", 0.85));
+				this._drawCircle(new Vector2(r.end.x - 24.0, r.end.y + 3.0), 4.0, Color.fromHex("ffd166", 0.85));
+			}
 		}
 	}
 

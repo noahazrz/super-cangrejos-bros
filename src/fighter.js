@@ -978,7 +978,8 @@ export class Fighter {
 			const is_main_stage = i === 0;
 			if (this.drop_timer > 0 && !is_main_stage) continue;
 			const sy = r.position.y;
-			if (prev_y <= sy + 0.01 && new_y >= sy && this.x >= r.position.x - Fighter.PLAT_EDGE && this.x <= r.end.x + Fighter.PLAT_EDGE) {
+			const prev_sy = r._prevY ?? sy;
+			if (prev_y <= prev_sy + 0.01 && new_y >= sy && this.x >= r.position.x - Fighter.PLAT_EDGE && this.x <= r.end.x + Fighter.PLAT_EDGE) {
 				if (best < 0.0 || sy < best) best = sy;
 			}
 		}

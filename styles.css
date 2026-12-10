@@ -1085,12 +1085,42 @@ button {
 	background: linear-gradient(0deg, rgba(7, 19, 29, 0.88), transparent 68%);
 }
 
-.ac-arena-window > div {
-	position: relative;
-	z-index: 1;
+.ac-arena-copy {
 	position: absolute;
 	left: 1.8cqw;
 	bottom: 1.6cqh;
+	z-index: 1;
+}
+
+.ac-arena-schematic {
+	position: absolute;
+	top: 1.1cqh;
+	right: 1.4cqw;
+	z-index: 1;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 0.4cqh;
+	pointer-events: none;
+}
+
+.ac-arena-schematic svg {
+	width: clamp(135px, 14cqw, 200px);
+	height: clamp(44px, 6.2cqh, 70px);
+	background: rgba(6, 18, 28, 0.72);
+	border: 1px solid rgba(166, 210, 224, 0.32);
+	padding: 0.25cqh 0.4cqw;
+}
+
+.ac-arena-mechanic {
+	font-size: clamp(8px, 0.82cqw, 10px);
+	letter-spacing: 0.14em;
+	font-weight: 700;
+	color: var(--ac-gold);
+	background: rgba(6, 18, 28, 0.82);
+	border: 1px solid rgba(235, 196, 135, 0.35);
+	padding: 0.2cqh 0.55cqw;
+	text-transform: uppercase;
 }
 
 .ac-arena-window small {
@@ -1130,6 +1160,50 @@ button {
 	color: #f5dfb3;
 }
 
+.ac-arena-window.is-placeholder {
+	background: radial-gradient(circle at 30% 40%, #19303f, #09151f);
+}
+
+.ac-arena-tiles-wrap {
+	display: grid;
+	grid-template-columns: 3.1cqw 1fr 3.1cqw;
+	gap: 0.7cqw;
+	align-items: stretch;
+}
+
+.ac-arena-page-btn {
+	border: 1px solid rgba(166, 198, 186, 0.4);
+	background: rgba(12, 31, 42, 0.88);
+	color: #d5e4ca;
+	font-size: clamp(20px, 2.4cqw, 34px);
+	font-weight: 700;
+	line-height: 1;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	cursor: pointer;
+	transition: background 0.14s, border-color 0.14s, color 0.14s, transform 0.12s;
+}
+
+.ac-arena-page-btn:not(:disabled):hover {
+	background: rgba(235, 196, 135, 0.22);
+	border-color: #ebc487;
+	color: #fff;
+	transform: scale(1.03);
+}
+
+.ac-arena-page-btn.is-highlight:not(:disabled) {
+	border-color: rgba(235, 196, 135, 0.8);
+	color: #ffd166;
+	background: linear-gradient(180deg, rgba(235, 196, 135, 0.22), rgba(14, 34, 46, 0.92));
+	box-shadow: 0 0 18px rgba(235, 196, 135, 0.22);
+}
+
+.ac-arena-page-btn:disabled {
+	opacity: 0.26;
+	cursor: default;
+}
+
 .ac-arena-tiles {
 	display: grid;
 	grid-template-columns: repeat(4, 1fr);
@@ -1145,12 +1219,46 @@ button {
 	overflow: hidden;
 }
 
+.ac-arena-tile.is-placeholder {
+	border-style: dashed;
+	border-color: rgba(166, 198, 186, 0.28);
+	background: linear-gradient(135deg, rgba(16, 36, 48, 0.9), rgba(9, 21, 31, 0.95));
+}
+
+.ac-arena-ph {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding-bottom: 1.6cqh;
+	font-style: normal;
+	font-weight: 700;
+	font-size: clamp(13px, 1.5cqw, 20px);
+	color: rgba(205, 224, 190, 0.32);
+	letter-spacing: 0.12em;
+}
+
 .ac-arena-tile img {
 	width: 100%;
 	height: 100%;
 	object-fit: cover;
 	opacity: 0.7;
 	transition: opacity 0.12s;
+}
+
+.ac-arena-tile-tag {
+	position: absolute;
+	top: 0.35cqh;
+	right: 0.4cqw;
+	font-size: clamp(7px, 0.68cqw, 9px);
+	letter-spacing: 0.1em;
+	font-weight: 700;
+	color: #f5dfb3;
+	background: rgba(7, 19, 29, 0.78);
+	border: 1px solid rgba(235, 196, 135, 0.32);
+	padding: 0.12cqh 0.35cqw;
+	pointer-events: none;
 }
 
 .ac-arena-tile > span {

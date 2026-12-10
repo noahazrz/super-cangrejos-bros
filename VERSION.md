@@ -1,7 +1,7 @@
 # Super Cangrejos Bros WEB — Control de versiones
 
-Versión actual: **0.10.3** — Alpha 0.10.3
-Última actualización: 2026-12-10
+Versión actual: **0.12.0** — Alpha 0.12.0
+Última actualización: 2026-12-11
 
 La fuente de verdad para el código es `src/version.js` (`APP_VERSION`, `APP_VERSION_LABEL`, `APP_BUILD`).
 La etiqueta visible en el menú principal usa `APP_VERSION_LABEL`.
@@ -25,6 +25,14 @@ La etiqueta visible en el menú principal usa `APP_VERSION_LABEL`.
 6. No borres entradas antiguas del historial.
 
 ## Historial
+
+### 0.12.0 — 2026-12-11
+- Página 2 de escenarios con flecha derecha: Las Vegas, Llaranes, Fac. Ciencias Uniovi, El Pozón, Gascona Oviedo, Gran Vía Madrid, Mondstadt, Escaleras de DIO y 4 placeholders
+
+
+### 0.11.0 — 2026-12-11
+- Variedad mecánica en los 12 escenarios: layouts únicos, plataformas móviles, brisa cantábrica en Gijón, Destino Final en Desierto y vista esquemática
+
 
 ### 0.10.3 — 2026-12-10
 - Menú principal: fondo cyan con rayas diagonales cyan oscuro
