@@ -1,8 +1,8 @@
 import { Color, PI, Rect2, TAU, Vector2, clamp, isValidIntString, lerp } from "./core.js";
-import { Fighter } from "./fighter.js?v=0.9.9";
+import { Fighter } from "./fighter.js?v=0.9.10";
 import { InputManager } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.9.9";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.9.10";
 
 const FONT_FAMILY = '"Segoe UI", system-ui, -apple-system, sans-serif';
 
@@ -1117,6 +1117,7 @@ export class Renderer2D {
 		this._resetTransform();
 
 		this._draw_undertale();
+		this._draw_carnaval();
 		this._draw_duel();
 
 		this._draw_smash_hud_panel(a.p1, new Vector2(250.0, a.H - 75.0), true);
@@ -1132,11 +1133,12 @@ export class Renderer2D {
 		this._draw_glass_panel(timer_r, time_col, new Color(0.06, 0.05, 0.12, 0.9), false);
 		this._text(timer_str, 48.0, 30, time_col, timer_r.position.x, timer_r.size.x);
 
-		if (a.p1.char_name.toUpperCase() === "FRAGA" && !a.round_over) {
+		const in_scene = Object.keys(a.carnaval).length > 0 || Object.keys(a.undertale).length > 0;
+		if (!in_scene && a.p1.char_name.toUpperCase() === "FRAGA" && !a.round_over) {
 			this._stext("FRAGA · MEDIA LUNA: ←  ↓  →", 84, 14, Color.fromHex("ffd166", 0.9));
-		} else if (a.p1.is_madeline() && !a.round_over) {
+		} else if (!in_scene && a.p1.is_madeline() && !a.round_over) {
 			this._stext("MADELINE · PATADA: DASH 8-DIR  |  PATADA + SALTO: WAVEDASH", 84, 14, Color.fromHex("38bdf8", 0.9));
-		} else if (a.p1.is_yoseryago() && !a.round_over) {
+		} else if (!in_scene && a.p1.is_yoseryago() && !a.round_over) {
 			this._stext("YOSERYAGO · Y/U/ENTER O BOTÓN ATACAR ABRE EL TECLADO  |  YAGO = ONDA CORTA  |  YOSER = ONDA EXPANSIVA", 84, 14, Color.fromHex("ff8a5c", 0.95));
 		}
 
@@ -1827,6 +1829,355 @@ export class Renderer2D {
 		const left_s = Math.ceil((cfg.duration - pt) / 60.0);
 		this._text(`${victim.label}   ${Math.floor(victim.damage_percent)}%     (+${Math.floor(cfg.hit_damage ?? 10.0)}% por cada golpe)     ${Math.max(left_s, 0)}s`,
 			box.end.y + 30.0, 18, Color.fromHex("ffd166"));
+	}
+
+	_draw_carnaval() {
+		const a = this.app;
+		const u = a.carnaval;
+		if (!u || Object.keys(u).length === 0) return;
+
+		const cfg = u.cfg;
+		const owner = u.owner;
+		const victim = u.victim;
+		const t = u.t | 0;
+		const cast = (cfg.cast | 0) || 42;
+		const ground_y = 485.0;
+
+		const brGreen = Color.fromHex("009c3b");
+		const brGold = Color.fromHex("ffdf00");
+		const brBlue = Color.fromHex("002776");
+		const brPink = Color.fromHex("ff2e88");
+		const brCyan = Color.fromHex("00e5ff");
+
+		if (t < cast) {
+			const k = clamp(t / cast, 0.0, 1.0);
+			this._drawRect(new Rect2(0, 0, a.W, a.H), new Color(0.06, 0.02, 0.14, k * 0.92), true);
+			// Festive curtain rays in Brazil colors
+			for (let i = 0; i < 6; i++) {
+				const ang = -0.5 + i * 0.2 + Math.sin(t * 0.12) * 0.05;
+				const col = [brGreen, brGold, brPink, brCyan, brGold, brGreen][i].withAlpha(0.22 * k);
+				const bx = a.W * 0.5 + Math.sin(ang) * 700.0;
+				this._drawPolygon([
+					new Vector2(a.W * 0.5, a.H * 0.5),
+					new Vector2(bx - 60, 0),
+					new Vector2(bx + 60, 0),
+				], col);
+			}
+			this._text("¡CUCHAO FUAO PIÑAO!", 275.0, 56, brGold.withAlpha(clamp(k * 1.4, 0.0, 1.0)));
+			this._text("CARNAVAL DE SÃO PAULO · BRASIL", 325.0, 24, brGreen.withAlpha(clamp(k * 1.3, 0.0, 1.0)));
+			this._text(`¡SALTA LAS ${u.total_parades} CARROZAS!  (+60% DAÑO SI TE TOCA)`, 368.0, 18, brPink.withAlpha(clamp(k * 1.2, 0.0, 1.0)));
+			return;
+		}
+
+		const ctx = this.ctx;
+		// Night sky of São Paulo
+		const skyGrad = ctx.createLinearGradient(0, 0, 0, ground_y);
+		skyGrad.addColorStop(0.0, "#10062d");
+		skyGrad.addColorStop(0.55, "#360d54");
+		skyGrad.addColorStop(1.0, "#8d2458");
+		ctx.fillStyle = skyGrad;
+		ctx.fillRect(0, 0, a.W, ground_y);
+
+		// Twinkling stars
+		for (let i = 0; i < 36; i++) {
+			const sx = ((i * 197 + 43) % 1120) + 16;
+			const sy = ((i * 89 + 19) % 210) + 18;
+			const tw = 0.35 + 0.65 * Math.abs(Math.sin(t * 0.07 + i * 1.3));
+			this._drawCircle(new Vector2(sx, sy), (i % 3 === 0 ? 2.2 : 1.3), Color.WHITE.withAlpha(tw));
+		}
+
+		// Carnival fireworks in the sky
+		const fwCols = [brGold, brGreen, brPink, brCyan];
+		for (let f = 0; f < 3; f++) {
+			const cycle = (t + f * 37) % 90;
+			const prog = cycle / 90.0;
+			const fx = 210.0 + f * 360.0 + ((Math.floor((t + f * 37) / 90) * 73) % 90) - 45.0;
+			const fy = 115.0 + ((f * 47) % 75);
+			const fcol = fwCols[(f + Math.floor((t + f * 37) / 90)) % fwCols.length];
+			const rad = 10.0 + prog * 68.0;
+			const alpha = clamp(1.0 - prog, 0.0, 1.0) * 0.75;
+			for (let sp = 0; sp < 10; sp++) {
+				const ang = sp * (TAU / 10.0) + f * 0.3;
+				const p1 = new Vector2(fx + Math.cos(ang) * (rad * 0.45), fy + Math.sin(ang) * (rad * 0.45));
+				const p2 = new Vector2(fx + Math.cos(ang) * rad, fy + Math.sin(ang) * rad);
+				this._drawLine(p1, p2, fcol.withAlpha(alpha), 2.5, true);
+			}
+		}
+
+		// Sweeping spotlights from the Sambódromo
+		for (let s = 0; s < 4; s++) {
+			const baseX = 180.0 + s * 265.0;
+			const sway = Math.sin(t * 0.04 + s * 1.4) * 180.0;
+			const scol = [brGreen, brGold, brCyan, brPink][s].withAlpha(0.11);
+			this._drawPolygon([
+				new Vector2(baseX - 18, 360),
+				new Vector2(baseX + 18, 360),
+				new Vector2(baseX + sway + 95, 0),
+				new Vector2(baseX + sway - 95, 0),
+			], scol);
+		}
+
+		// São Paulo skyline silhouette
+		const buildings = [
+			[35, 110, 54], [95, 150, 62], [170, 95, 48], [235, 175, 68],
+			[320, 120, 52], [390, 145, 58], [710, 155, 60], [785, 115, 50],
+			[850, 180, 72], [935, 130, 56], [1005, 160, 64], [1078, 105, 54],
+		];
+		for (const [bx, bh, bw] of buildings) {
+			this._drawRect(new Rect2(bx, 355 - bh, bw, bh), Color.fromHex("160b34", 0.92), true);
+			for (let wy = 355 - bh + 12; wy < 340; wy += 18) {
+				for (let wx = bx + 8; wx < bx + bw - 10; wx += 14) {
+					if ((wx + wy) % 3 !== 0) {
+						this._drawRect(new Rect2(wx, wy, 6, 8), brGold.withAlpha(0.28), true);
+					}
+				}
+			}
+		}
+
+		// Sambódromo grandstands & cheering crowd
+		this._drawRect(new Rect2(0, 350, a.W, 135), Color.fromHex("1e113d"), true);
+		this._drawRect(new Rect2(0, 350, a.W, 6), brGold, true);
+		// Iconic Sambódromo arch in center
+		this._drawArc(new Vector2(a.W * 0.5, 355), 145.0, PI, TAU, Color.fromHex("e6e6fa", 0.85), 10.0);
+		this._drawArc(new Vector2(a.W * 0.5, 355), 134.0, PI, TAU, brGreen.withAlpha(0.7), 4.0);
+		this._drawString(new Vector2(a.W * 0.5 - 110, 290), "SAMBÓDROMO", "center", 220, 14, brGold.withAlpha(0.9));
+
+		const crowdCols = [brGreen, brGold, brBlue, brPink, Color.WHITE, brCyan];
+		for (let row = 0; row < 4; row++) {
+			const cyBase = 374 + row * 24;
+			this._drawLine(new Vector2(0, cyBase + 10), new Vector2(a.W, cyBase + 10), Color.fromHex("2c1b54"), 3.0);
+			for (let cx = 18 + (row % 2) * 14; cx < a.W - 12; cx += 28) {
+				const bounce = Math.abs(Math.sin(t * 0.22 + cx * 0.09 + row)) * 5.0;
+				const col = crowdCols[(cx + row * 3) % crowdCols.length];
+				this._drawCircle(new Vector2(cx, cyBase - bounce), 5.5, col.withAlpha(0.85));
+			}
+		}
+
+		// Overhead Brazilian carnival string flags
+		const sagY = 148.0;
+		for (let bx = 0; bx < a.W; bx += 38) {
+			const mid = Math.sin((bx / a.W) * PI) * 26.0;
+			const fy = sagY + mid + Math.sin(t * 0.1 + bx * 0.05) * 2.0;
+			const col = [brGreen, brGold, brBlue, brPink][((bx / 38) | 0) % 4];
+			this._drawPolygon([
+				new Vector2(bx, fy),
+				new Vector2(bx + 26, fy + 2),
+				new Vector2(bx + 13, fy + 24),
+			], col.withAlpha(0.9));
+		}
+
+		// Sambódromo road surface
+		this._drawRect(new Rect2(0, ground_y - 10, a.W, 10), brGreen, true);
+		this._drawRect(new Rect2(0, ground_y - 4, a.W, 4), brGold, true);
+		this._drawRect(new Rect2(0, ground_y, a.W, a.H - ground_y), Color.fromHex("1d1c2b"), true);
+		const scroll = (t * 8.0) % 90.0;
+		for (let lx = -scroll; lx < a.W + 90; lx += 90) {
+			this._drawRect(new Rect2(lx, ground_y + 26, 48, 6), brGold.withAlpha(0.55), true);
+		}
+
+		// Confetti drifting across the scene
+		for (let i = 0; i < 36; i++) {
+			const cx = ((i * 173 + t * (1.2 + (i % 3) * 0.5)) % (a.W + 40)) - 20;
+			const cy = ((i * 97 + t * (1.8 + (i % 4) * 0.45)) % (ground_y + 20));
+			const col = [brGreen, brGold, brPink, brCyan, Color.WHITE][i % 5].withAlpha(0.85);
+			const w = 6 + (i % 4) * 2;
+			this._drawRect(new Rect2(cx, cy, w, 4), col, true);
+		}
+
+		// Incoming parade warning on right edge
+		for (const p of u.parades) {
+			if (p.warn > 0) {
+				const blink = Math.floor(p.warn / 4) % 2 === 0;
+				const wy = ground_y - p.h * 0.55;
+				const warnCol = blink ? brGold : brPink;
+				this._drawCircle(new Vector2(a.W - 44, wy), 22.0, warnCol.withAlpha(0.88));
+				this._drawArc(new Vector2(a.W - 44, wy), 24.0, 0.0, TAU, Color.WHITE, 2.5);
+				this._drawString(new Vector2(a.W - 44, wy + 7), "!", "center", 0, 24, Color.BLACK);
+				this._drawString(new Vector2(a.W - 80, wy - 28), "CARROZA", "center", 72, 11, warnCol);
+			}
+		}
+
+		// Draw active carnival parades
+		for (const p of u.parades) {
+			if (p.warn > 0) continue;
+			this._draw_carnaval_parade(p, ground_y, t);
+		}
+
+		// Draw victim fighter on the avenue
+		this._draw_carnaval_victim(u, victim, ground_y, t);
+
+		if (a.debug_boxes) {
+			const k = victim.body_scale();
+			const vrect = new Rect2(u.px - 15.0 * k, u.py - 68.0 * k, 30.0 * k, 68.0 * k);
+			this._drawRect(vrect, new Color(0, 1, 0), false, 2.0);
+			for (const p of u.parades) {
+				if (p.warn > 0) continue;
+				const pw = p.w * 0.84;
+				const ph = p.h * 0.84;
+				this._drawRect(new Rect2(p.x - pw * 0.5, ground_y - ph, pw, ph), new Color(1, 0, 0), false, 2.0);
+			}
+		}
+
+		// Top-left YOSERYAGO MC portrait + catchphrase
+		const ocn = owner.char_name.toLowerCase();
+		const otex = a._get_sprite(`res://sprites/${ocn}/${ocn}_portrait.png`) || a._get_sprite(`res://sprites/${ocn}/${ocn}_idle.png`);
+		const mcBox = new Rect2(22.0, 16.0, 68.0, 68.0);
+		this._draw_glass_panel(mcBox, brGold, new Color(0.05, 0.14, 0.08, 0.9), true);
+		if (otex) {
+			const pad = 6.0;
+			const maxS = 56.0;
+			const tw = this._texW(otex);
+			const th = this._texH(otex);
+			const sc = Math.min(maxS / tw, maxS / th);
+			const dw = tw * sc;
+			const dh = th * sc;
+			this._drawTextureRect(otex, new Rect2(mcBox.position.x + (68 - dw) * 0.5, mcBox.position.y + (68 - dh) * 0.5, dw, dh));
+		}
+		this._drawString(new Vector2(102.0, 42.0), "¡CUCHAO FUAO PIÑAO!", "left", 380, 24, brGold);
+		this._drawString(new Vector2(102.0, 64.0), "CARNAVAL DE SÃO PAULO · BRASIL", "left", 380, 14, brCyan);
+
+		// Top-right parade counter
+		const cntBox = new Rect2(a.W - 252.0, 16.0, 230.0, 56.0);
+		this._draw_glass_panel(cntBox, brGreen, new Color(0.05, 0.12, 0.08, 0.9), true);
+		const shown = Math.min(u.total_parades, u.passed + u.parades.filter((p) => p.warn === 0).length);
+		this._drawString(new Vector2(cntBox.position.x, 40.0), `CARROZAS: ${shown} / ${u.total_parades}`, "center", cntBox.size.x, 18, brGold);
+		this._drawString(new Vector2(cntBox.position.x, 60.0), "ESQUIVA SALTANDO", "center", cntBox.size.x, 12, Color.WHITE.withAlpha(0.85));
+
+		// Bottom-center cue between the two Smash HUD panels
+		const cueCol = u.flash > 0 && Math.floor(u.flash / 3) % 2 === 0 ? brPink : brGold;
+		this._text("SALTA LAS CARROZAS  ·  [SALTO / ↑]", 565.0, 16, Color.WHITE, 385.0, 382.0);
+		this._text(`¡CADA GOLPE DA +${Math.floor(cfg.hit_damage ?? 60.0)}% DAÑO!`, 592.0, 15, cueCol, 385.0, 382.0);
+	}
+
+	_draw_carnaval_parade(p, ground_y, t) {
+		const brGreen = Color.fromHex("009c3b");
+		const brGold = Color.fromHex("ffdf00");
+		const brBlue = Color.fromHex("002776");
+		const brPink = Color.fromHex("ff2e88");
+		const brCyan = Color.fromHex("00e5ff");
+		const alpha = p.hit ? 0.45 : 1.0;
+
+		const bob = Math.sin(t * 0.25 + p.phase) * 3.0;
+		const left = p.x - p.w * 0.5;
+		const right = p.x + p.w * 0.5;
+		const baseY = ground_y - 10.0;
+		const topY = ground_y - p.h + bob;
+
+		// Festive base platform with Brazil stripes
+		const deckH = 22.0;
+		this._drawRect(new Rect2(left, baseY - deckH + bob * 0.5, p.w, deckH), brGreen.withAlpha(alpha), true);
+		this._drawRect(new Rect2(left, baseY - deckH + 6 + bob * 0.5, p.w, 6), brGold.withAlpha(alpha), true);
+		this._drawRect(new Rect2(left, baseY - deckH + bob * 0.5, p.w, deckH), Color.WHITE.withAlpha(0.55 * alpha), false, 2.0);
+
+		if (p.style === 0) {
+			// Carroza Samba: rainbow feather plumes + golden crown
+			const plumeCols = [brPink, brGold, brCyan, brGreen, brPink];
+			for (let f = 0; f < 5; f++) {
+				const fx = p.x + (f - 2) * 18.0;
+				const sway = Math.sin(t * 0.2 + f + p.phase) * 4.0;
+				this._drawPolygon([
+					new Vector2(fx - 10, baseY - deckH + 2),
+					new Vector2(fx + 10, baseY - deckH + 2),
+					new Vector2(fx + sway, topY - 4),
+				], plumeCols[f].withAlpha(alpha));
+			}
+			this._drawRect(new Rect2(p.x - 28, baseY - deckH - 18 + bob * 0.7, 56, 20), brBlue.withAlpha(alpha), true);
+			this._drawString(new Vector2(p.x - 28, baseY - deckH - 3 + bob * 0.7), "SAMBA", "center", 56, 11, brGold.withAlpha(alpha));
+		} else if (p.style === 1) {
+			// Tambor Gigante (Surdo brasileiro)
+			const r = Math.min(p.w, p.h) * 0.38;
+			const cy = baseY - deckH - r * 0.65 + bob;
+			this._drawCircle(new Vector2(p.x, cy), r, brGold.withAlpha(alpha));
+			this._drawCircle(new Vector2(p.x, cy), r * 0.78, Color.WHITE.withAlpha(alpha));
+			this._drawArc(new Vector2(p.x, cy), r, 0.0, TAU, brGreen.withAlpha(alpha), 5.0);
+			const beat = Math.sin(t * 0.4 + p.phase) * 6.0;
+			this._drawLine(new Vector2(p.x - r * 0.8, cy - r * 0.7 + beat), new Vector2(p.x - 6, cy), brPink.withAlpha(alpha), 4.0, true);
+			this._drawLine(new Vector2(p.x + r * 0.8, cy - r * 0.7 - beat), new Vector2(p.x + 6, cy), brCyan.withAlpha(alpha), 4.0, true);
+		} else if (p.style === 2) {
+			// Tucán / Dragón Tropical float
+			this._drawRect(new Rect2(left + 14, topY + 14, p.w - 36, p.h - deckH - 22), brBlue.withAlpha(alpha), true);
+			this._drawPolygon([
+				new Vector2(left + 16, topY + 18),
+				new Vector2(left - 12, topY + 32),
+				new Vector2(left + 16, topY + 42),
+			], brGold.withAlpha(alpha));
+			this._drawCircle(new Vector2(left + 26, topY + 24), 5.0, Color.WHITE.withAlpha(alpha));
+			this._drawCircle(new Vector2(left + 25, topY + 24), 2.5, Color.BLACK.withAlpha(alpha));
+			for (let c = 0; c < 4; c++) {
+				this._drawCircle(new Vector2(left + 44 + c * 20, topY + 12 + (c % 2) * 5), 11.0, [brPink, brGold, brGreen, brCyan][c].withAlpha(alpha));
+			}
+		} else {
+			// Comparsa Plumas / Carnival Mask
+			this._drawCircle(new Vector2(p.x, topY + 26), 24.0, brPink.withAlpha(alpha));
+			this._drawCircle(new Vector2(p.x - 10, topY + 24), 7.0, brGold.withAlpha(alpha));
+			this._drawCircle(new Vector2(p.x + 10, topY + 24), 7.0, brGold.withAlpha(alpha));
+			this._drawCircle(new Vector2(p.x - 10, topY + 24), 3.5, Color.BLACK.withAlpha(alpha));
+			this._drawCircle(new Vector2(p.x + 10, topY + 24), 3.5, Color.BLACK.withAlpha(alpha));
+			for (let f = -2; f <= 2; f++) {
+				this._drawLine(
+					new Vector2(p.x, topY + 12),
+					new Vector2(p.x + f * 18, topY - 12 + Math.abs(f) * 4),
+					(f % 2 === 0 ? brCyan : brGold).withAlpha(alpha), 5.0, true
+				);
+			}
+		}
+
+		// Spinning carnival wheels
+		for (const wx of [left + 20, right - 20]) {
+			const wy = ground_y - 10.0;
+			this._drawCircle(new Vector2(wx, wy), 11.0, Color.fromHex("111111").withAlpha(alpha));
+			this._drawCircle(new Vector2(wx, wy), 6.0, brGold.withAlpha(alpha));
+			const ang = -t * 0.35;
+			this._drawLine(
+				new Vector2(wx + Math.cos(ang) * 9, wy + Math.sin(ang) * 9),
+				new Vector2(wx - Math.cos(ang) * 9, wy - Math.sin(ang) * 9),
+				brPink.withAlpha(alpha), 2.5
+			);
+		}
+	}
+
+	_draw_carnaval_victim(u, victim, ground_y, t) {
+		const a = this.app;
+		const px = u.px;
+		const py = u.py;
+		const d = u.facing >= 0 ? 1 : -1;
+		const bs = victim.body_scale();
+		const is_madeline = victim.is_madeline();
+		const is_yose = victim.is_yoseryago();
+
+		// Ground shadow shrinks as player jumps higher
+		const heightAbove = Math.max(0.0, ground_y - py);
+		const shScale = clamp(1.0 - heightAbove / 220.0, 0.35, 1.0);
+		this._drawLine(
+			new Vector2(px - 22 * bs * shScale, ground_y + 4),
+			new Vector2(px + 22 * bs * shScale, ground_y + 4),
+			new Color(0, 0, 0, 0.5 * shScale), 6.0, true
+		);
+
+		const blinkOut = u.invuln > 0 && Math.floor(u.invuln / 3) % 2 === 1;
+		const is_hit = u.flash > 0;
+		const char_file = victim.char_name.toLowerCase();
+		const pose = is_hit ? "hit" : (!u.on_ground ? "jump" : (Math.abs(u.vx) > 0.2 ? ((Math.floor(t / 6) % 2 === 0) ? "walking_1" : "walking_2") : "idle"));
+		let tex = a._get_sprite(`res://sprites/${char_file}/${char_file}_${pose}.png`);
+		if (!tex) tex = a._get_sprite(`res://sprites/${char_file}/${char_file}_idle.png`);
+
+		if (tex) {
+			const h = is_madeline ? 58.0 : (is_yose ? 150.0 * bs : 108.0);
+			const w = this._texW(tex) * (h / this._texH(tex));
+			const mod = is_hit ? new Color(1.0, 0.3, 0.3, 1.0) : (blinkOut ? new Color(1, 1, 1, 0.45) : Color.WHITE);
+			this._applyTransform(new Vector2(px, py), 0.0, new Vector2(d, 1.0));
+			this._drawTextureRect(tex, new Rect2(-w * 0.5, -h, w, h), mod, is_madeline);
+			this._resetTransform();
+		} else {
+			const col = is_hit ? Color.fromHex("ff3333") : victim.color;
+			this._drawCircle(new Vector2(px, py - 58), 12, col);
+			this._drawLine(new Vector2(px, py - 46), new Vector2(px, py - 16), col, 5.0, true);
+			this._drawLine(new Vector2(px, py - 16), new Vector2(px - 10, py), col, 5.0, true);
+			this._drawLine(new Vector2(px, py - 16), new Vector2(px + 10, py), col, 5.0, true);
+		}
+
+		const labelY = is_madeline ? py - 74.0 : py - 118.0 * bs;
+		this._text(victim.label, labelY, 15, victim.color, px - 30.0, 60.0);
 	}
 
 	_draw_trans_flag(pos, sc, t, phase, dir) {

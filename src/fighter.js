@@ -461,8 +461,13 @@ export class Fighter {
 			case "YOSERYAGO":
 				return {
 					...Fighter.ULT_DEFAULT,
-					title: "¡YOSER Y YAGO: CASCADA DE DATOS!",
-					cast: 28, speed: 18.0, length: 380.0, cows: 20, cow_h: 64.0, rider: false,
+					kind: "carnaval",
+					title: "¡CUCHAO FUAO PIÑAO!",
+					cast: 42,
+					hit_damage: 60.0,
+					min_parades: 4,
+					max_parades: 7,
+					rider: false,
 				};
 			default:
 				return {};

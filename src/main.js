@@ -2,11 +2,11 @@ import { AudioManager } from "./audio_manager.js";
 import { BotAI } from "./bot_ai.js";
 import {
 	Color, PI, Rect2, TAU, Vector2, clamp,
-	isTouchDevice, isValidIntString, lerp, randfRange, resPath,
+	isTouchDevice, isValidIntString, lerp, randfRange, randiRange, resPath,
 } from "./core.js";
 import { DiscordRPC } from "./discord_rpc.js";
-import { Duel3D } from "./duel3d.js?v=0.9.9";
-import { Fighter } from "./fighter.js?v=0.9.9";
+import { Duel3D } from "./duel3d.js?v=0.9.10";
+import { Fighter } from "./fighter.js?v=0.9.10";
 import {
 	ACTION_ORDER, DEFAULT_P1_KEYS, DEFAULT_P1_PAD, DEFAULT_P2_KEYS, DEFAULT_P2_PAD,
 	InputManager, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y,
@@ -17,13 +17,13 @@ import {
 	setMouseButton, setPhysicalKey,
 } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { NetworkUI } from "./network_ui.js?v=0.9.9";
-import { Renderer2D } from "./renderer2d.js?v=0.9.9";
+import { NetworkUI } from "./network_ui.js?v=0.9.10";
+import { Renderer2D } from "./renderer2d.js?v=0.9.10";
 import { StageData } from "./stage_data.js";
 import { stagePoint } from "./stage_point.js";
-import { TouchControls } from "./touch_controls.js?v=0.9.9";
-import { TypingKeyboard } from "./typing_keyboard.js?v=0.9.9";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.9.9";
+import { TouchControls } from "./touch_controls.js?v=0.9.10";
+import { TypingKeyboard } from "./typing_keyboard.js?v=0.9.10";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.9.10";
 
 const W = 1152.0;
 const H = 648.0;
@@ -306,6 +306,7 @@ class SuperCangrejosApp {
 
 		this.ultimates_live = [];
 		this.undertale = {};
+		this.carnaval = {};
 		this.duel = {};
 		this.duel_3d = null;
 		// Online PUJU duel: last input received from the joining player.
@@ -455,6 +456,7 @@ class SuperCangrejosApp {
 		}
 		this.duel = {};
 		this.undertale = {};
+		this.carnaval = {};
 		this.rebind_target = null;
 		this.page = Page.MODE;
 		if (this.yose_keyboard) this.yose_keyboard.refreshLaunch();
@@ -765,6 +767,9 @@ class SuperCangrejosApp {
 
 	_is_yoseryago_active() {
 		if (this.page !== Page.FIGHT) return false;
+		if (this.carnaval && Object.keys(this.carnaval).length > 0) return false;
+		if (this.undertale && Object.keys(this.undertale).length > 0) return false;
+		if (this.duel_3d != null) return false;
 		if (NetworkManager.is_online) return this._yose_name(NetworkManager.is_host ? this.p1 : this.p2);
 		if (this._yose_name(this.p1)) return true;
 		return !this.vs_bot && this._yose_name(this.p2);
@@ -1403,6 +1408,7 @@ class SuperCangrejosApp {
 		}
 		this.duel = {};
 		this.undertale = {};
+		this.carnaval = {};
 		this.hitstop = 0;
 		this.blast_effects.length = 0;
 		if (this.p1) this.p1.release_grab();
@@ -1500,6 +1506,7 @@ class SuperCangrejosApp {
 		this.p2.invulnerable_timer = 60;
 		this.ultimates_live.length = 0;
 		this.undertale = {};
+		this.carnaval = {};
 		this.duel = {};
 		if (this.duel_3d) {
 			this.duel_3d.destroy();
@@ -1579,6 +1586,13 @@ class SuperCangrejosApp {
 		if (Object.keys(this.undertale).length > 0) {
 			if (!isClient) {
 				this._update_undertale();
+				if (NetworkManager.is_online) this._send_game_state();
+			}
+			return;
+		}
+		if (Object.keys(this.carnaval).length > 0) {
+			if (!isClient) {
+				this._update_carnaval();
 				if (NetworkManager.is_online) this._send_game_state();
 			}
 			return;
@@ -1796,6 +1810,7 @@ class SuperCangrejosApp {
 			si: this.stage_idx,
 			ul: this.ultimates_live.map(({ owner, hit_cooldown, ...u }) => ({ ...u, o: owner === this.p1 ? 0 : 1 })),
 			ut: this._pack_undertale(),
+			cv: this._pack_carnaval(),
 			dl: this.duel_3d ? 1 : 0,
 			d3: this.duel_3d ? this.duel_3d.snapshot() : null,
 			bl: this.blast_effects.map((b) => ({ x: b.pos.x, y: b.pos.y, o: b.col === this.p1.color ? 0 : 1, t: b.t })),
@@ -1811,6 +1826,37 @@ class SuperCangrejosApp {
 			projs: u.projs.map((p) => ({
 				pos: xy(p.pos), vel: xy(p.vel), size: xy(p.size), tsz: xy(p.tsz),
 				rot: p.rot, warn: p.warn, hit: p.hit,
+			})),
+		};
+	}
+
+	_pack_carnaval() {
+		const u = this.carnaval;
+		if (!u || !u.owner) return null;
+		return {
+			o: u.owner === this.p1 ? 0 : 1,
+			t: u.t,
+			px: u.px,
+			py: u.py,
+			vx: u.vx,
+			vy: u.vy,
+			facing: u.facing,
+			on_ground: u.on_ground ? 1 : 0,
+			flash: u.flash,
+			invuln: u.invuln,
+			total: u.total_parades,
+			spawned: u.spawned,
+			passed: u.passed,
+			parades: u.parades.map((p) => ({
+				id: p.id,
+				style: p.style,
+				w: p.w,
+				h: p.h,
+				x: p.x,
+				speed: p.speed,
+				warn: p.warn,
+				hit: p.hit ? 1 : 0,
+				phase: p.phase,
 			})),
 		};
 	}
@@ -1839,6 +1885,37 @@ class SuperCangrejosApp {
 			};
 		} else {
 			this.undertale = {};
+		}
+		if (m.cv) {
+			const owner = fighters[m.cv.o];
+			this.carnaval = {
+				owner,
+				victim: fighters[1 - m.cv.o],
+				cfg: Fighter.ultimate_for(owner.char_name),
+				t: m.cv.t | 0,
+				px: Number(m.cv.px),
+				py: Number(m.cv.py),
+				vx: Number(m.cv.vx),
+				vy: Number(m.cv.vy),
+				facing: m.cv.facing | 0,
+				on_ground: Boolean(m.cv.on_ground),
+				flash: m.cv.flash | 0,
+				invuln: m.cv.invuln | 0,
+				total_parades: m.cv.total | 0,
+				spawned: m.cv.spawned | 0,
+				passed: m.cv.passed | 0,
+				parades: (m.cv.parades || []).map((p) => ({
+					...p,
+					hit: Boolean(p.hit),
+				})),
+			};
+			if (this.yose_keyboard) {
+				if (this.yose_keyboard.isOpen) this.yose_keyboard.close();
+				else this.yose_keyboard.refreshLaunch();
+			}
+		} else if (Object.keys(this.carnaval).length > 0) {
+			this.carnaval = {};
+			if (this.yose_keyboard) this.yose_keyboard.refreshLaunch();
 		}
 		if (m.dl) {
 			// Host started PUJU's 3D duel: show it locally and follow its snapshots.
@@ -2263,6 +2340,49 @@ class SuperCangrejosApp {
 				box, soul: box.getCenter(), projs: [],
 				flash: 0, spawn_cd: 0,
 			};
+		} else if (kind === "carnaval") {
+			const victim = owner === this.p1 ? this.p2 : this.p1;
+			if (owner.grab_target) owner.release_grab();
+			if (victim.grab_target) victim.release_grab();
+			victim.vx = 0.0;
+			victim.vy = 0.0;
+			victim.stun = 0;
+			victim.charging = false;
+			victim.kick_charge_time = 0.0;
+			victim.kick_charge_damage_mult = 1.0;
+			if ([Fighter.St.HIT, Fighter.St.GRABBED, Fighter.St.THROW, Fighter.St.GRAB, Fighter.St.HOLD].includes(victim.state)) {
+				victim.state = victim.on_ground ? Fighter.St.IDLE : Fighter.St.JUMP;
+			}
+			if (this.yose_keyboard) {
+				if (this.yose_keyboard.isOpen) this.yose_keyboard.close();
+				else this.yose_keyboard.refreshLaunch();
+			}
+			const minP = cfg.min_parades ?? 4;
+			const maxP = cfg.max_parades ?? 7;
+			const total_parades = randiRange(minP, maxP);
+			this.carnaval = {
+				owner,
+				victim,
+				cfg,
+				t: 0,
+				px: 230.0,
+				py: 485.0,
+				vx: 0.0,
+				vy: 0.0,
+				facing: 1,
+				on_ground: true,
+				air_jumps: 1,
+				jump_buf: 0,
+				prev_jump: false,
+				flash: 0,
+				invuln: 0,
+				total_parades,
+				spawned: 0,
+				passed: 0,
+				spawn_cd: 18,
+				outro: 0,
+				parades: [],
+			};
 		} else if (kind === "duel_1v1") {
 			const victim = owner === this.p1 ? this.p2 : this.p1;
 			this._start_puju_duel_3d(owner, victim, cfg);
@@ -2681,6 +2801,183 @@ class SuperCangrejosApp {
 		victim.state = victim.on_ground ? Fighter.St.IDLE : Fighter.St.JUMP;
 		victim.frame = 0;
 		this.undertale = {};
+	}
+
+	_spawn_carnaval_parade(u) {
+		const specs = [
+			{ style: 0, w: 126.0, h: 74.0, minS: 8.6, maxS: 10.6 }, // Carroza Samba
+			{ style: 1, w: 94.0, h: 64.0, minS: 9.8, maxS: 12.2 },  // Tambor Gigante
+			{ style: 2, w: 136.0, h: 80.0, minS: 8.4, maxS: 10.2 }, // Tucán / Dragón Tropical
+			{ style: 3, w: 108.0, h: 70.0, minS: 9.2, maxS: 11.4 }, // Comparsa Plumas
+		];
+		const sp = specs[Math.floor(Math.random() * specs.length)];
+		const speed = randfRange(sp.minS, sp.maxS);
+		u.parades.push({
+			id: u.spawned,
+			style: sp.style,
+			w: sp.w,
+			h: sp.h,
+			x: W + sp.w * 0.5 + 24.0,
+			speed,
+			warn: 26,
+			hit: false,
+			phase: Math.random() * TAU,
+		});
+		u.spawned += 1;
+	}
+
+	_carnaval_bot_input(u) {
+		const i = this._blank_input();
+		const diff = this.cpu_difficulty;
+
+		if (diff === 0 && Math.random() < 0.45) return i;
+
+		// Keep the bot near a comfortable horizontal zone
+		if (u.px > 340.0) i.left = true;
+		else if (u.px < 170.0) i.right = true;
+
+		let danger = null;
+		let minT = Infinity;
+		for (const p of u.parades) {
+			if (p.hit) continue;
+			const frontX = p.x - p.w * 0.5;
+			const backX = p.x + p.w * 0.5;
+			if (backX < u.px - 18.0) continue;
+			const dist = Math.max(0.0, frontX - (u.px + 15.0));
+			const framesToHit = p.warn + dist / Math.max(p.speed, 1.0);
+			if (framesToHit < minT) {
+				minT = framesToHit;
+				danger = p;
+			}
+		}
+
+		if (danger) {
+			const reactWindow = diff === 2 ? 18.0 : (diff === 1 ? 14.0 : 10.0);
+			if (minT <= reactWindow && (u.on_ground || (u.air_jumps > 0 && u.vy > 0.0 && u.py > 485.0 - danger.h))) {
+				if (diff > 0 || Math.random() < 0.55) {
+					i.jump = true;
+				}
+			}
+		}
+		return i;
+	}
+
+	_update_carnaval() {
+		const u = this.carnaval;
+		const cfg = u.cfg;
+		const owner = u.owner;
+		const victim = u.victim;
+		u.t += 1;
+		const t = u.t;
+		const cast = cfg.cast | 0;
+		const ground_y = 485.0;
+
+		if (t === cast) this._play_sfx(this._fx_names(owner, "ultimate_go"));
+		if (u.flash > 0) u.flash -= 1;
+		if (u.invuln > 0) u.invuln -= 1;
+
+		if (t <= cast) return;
+
+		let inp;
+		if (this.vs_bot && victim === this.p2) inp = this._carnaval_bot_input(u);
+		else if (NetworkManager.is_online && victim === this.p2) {
+			if (this._client_input_queue.length > 0) this.p2.inp = this._client_input_queue.shift();
+			inp = this.p2.inp;
+		} else if (NetworkManager.is_online && this.page !== Page.FIGHT) inp = this._blank_input();
+		else if (victim === this.p1) inp = this._read_player_inputs(1, this.p1_keys, this.p1_pad);
+		else inp = this._read_player_inputs(2, this.p2_keys, this.p2_pad);
+
+		const jumpHeld = Boolean(inp.jump) || Boolean(inp.up);
+		const freshJump = jumpHeld && !u.prev_jump;
+		u.prev_jump = jumpHeld;
+
+		if (freshJump) u.jump_buf = 6;
+		else if (u.jump_buf > 0) u.jump_buf -= 1;
+
+		const move = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
+		u.vx = move * 5.8;
+		if (move !== 0) u.facing = move;
+		u.px = clamp(u.px + u.vx, 70.0, W - 70.0);
+
+		if (u.on_ground && u.jump_buf > 0) {
+			u.vy = -15.5;
+			u.on_ground = false;
+			u.jump_buf = 0;
+			this._play_sfx(this._fx_names(victim, "jump"));
+		} else if (!u.on_ground && freshJump && u.air_jumps > 0) {
+			u.vy = -13.5;
+			u.air_jumps -= 1;
+			u.jump_buf = 0;
+			this._play_sfx(this._fx_names(victim, "jump"));
+		}
+
+		u.vy += 0.68;
+		u.py += u.vy;
+		if (u.py >= ground_y) {
+			u.py = ground_y;
+			u.vy = 0.0;
+			u.on_ground = true;
+			u.air_jumps = 1;
+		}
+
+		if (u.spawned < u.total_parades) {
+			u.spawn_cd -= 1;
+			if (u.spawn_cd <= 0) {
+				this._spawn_carnaval_parade(u);
+				u.spawn_cd = randiRange(58, 86);
+			}
+		}
+
+		const k = victim.body_scale();
+		const vrect = new Rect2(u.px - 15.0 * k, u.py - 68.0 * k, 30.0 * k, 68.0 * k);
+
+		for (let i = u.parades.length - 1; i >= 0; i--) {
+			const p = u.parades[i];
+			if (p.warn > 0) {
+				p.warn -= 1;
+				continue;
+			}
+			p.x -= p.speed;
+
+			const pw = p.w * 0.84;
+			const ph = p.h * 0.84;
+			const prect = new Rect2(p.x - pw * 0.5, ground_y - ph, pw, ph);
+			if (!p.hit && u.invuln <= 0 && vrect.intersects(prect)) {
+				p.hit = true;
+				victim.damage_percent += Number(cfg.hit_damage ?? 60.0);
+				u.flash = 24;
+				u.invuln = 30;
+				u.vy = Math.min(u.vy, -7.5);
+				u.on_ground = false;
+				this._play_sfx([...this._fx_names(victim, "hurt"), ...this._fx_names(victim, "hit_heavy"), "yoseryago_boom"]);
+			}
+
+			if (p.x + p.w * 0.5 < -40.0) {
+				u.parades.splice(i, 1);
+				u.passed += 1;
+			}
+		}
+
+		if (u.spawned >= u.total_parades && u.parades.length === 0) {
+			u.outro += 1;
+			if (u.outro >= 24) this._end_carnaval();
+		}
+	}
+
+	_end_carnaval() {
+		const owner = this.carnaval.owner;
+		const victim = this.carnaval.victim;
+		if (owner && owner.state === Fighter.St.ULTIMATE) {
+			owner.state = owner.on_ground ? Fighter.St.IDLE : Fighter.St.JUMP;
+			owner.frame = 0;
+		}
+		if (victim) {
+			victim.invulnerable_timer = Math.max(victim.invulnerable_timer, 45);
+			victim.state = victim.on_ground ? Fighter.St.IDLE : Fighter.St.JUMP;
+			victim.frame = 0;
+		}
+		this.carnaval = {};
+		if (this.yose_keyboard) this.yose_keyboard.refreshLaunch();
 	}
 
 	_start_puju_duel_3d(owner, victim, cfg) {

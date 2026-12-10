@@ -196,7 +196,7 @@ export class BotAI {
 					}
 
 					const upperMe = me.char_name.toUpperCase();
-					if (me.ult_ready() && opp.can_be_hit() && (dist < 260.0 || upperMe === "FRAGA" || upperMe === "DEDIN" || upperMe === "PRIETO" || upperMe === "MADELINE")) {
+					if (me.ult_ready() && opp.can_be_hit() && (dist < 260.0 || upperMe === "FRAGA" || upperMe === "DEDIN" || upperMe === "PRIETO" || upperMe === "MADELINE" || upperMe === "YOSERYAGO")) {
 						me.bot_action = "ultimate";
 						return BotAI._execute_action(me, opp, i, fresh, toward, away, dy);
 					}
