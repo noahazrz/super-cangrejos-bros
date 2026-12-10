@@ -5,8 +5,8 @@ import {
 	isTouchDevice, isValidIntString, lerp, randfRange, randiRange, resPath,
 } from "./core.js";
 import { DiscordRPC } from "./discord_rpc.js";
-import { Duel3D } from "./duel3d.js?v=0.12.0";
-import { Fighter } from "./fighter.js?v=0.12.0";
+import { Duel3D } from "./duel3d.js?v=0.12.1";
+import { Fighter } from "./fighter.js?v=0.12.1";
 import {
 	ACTION_ORDER, DEFAULT_P1_KEYS, DEFAULT_P1_PAD, DEFAULT_P2_KEYS, DEFAULT_P2_PAD,
 	InputManager, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y,
@@ -17,13 +17,13 @@ import {
 	setMouseButton, setPhysicalKey,
 } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { NetworkUI } from "./network_ui.js?v=0.12.0";
-import { Renderer2D } from "./renderer2d.js?v=0.12.0";
+import { NetworkUI } from "./network_ui.js?v=0.12.1";
+import { Renderer2D } from "./renderer2d.js?v=0.12.1";
 import { StageData } from "./stage_data.js";
-import { TouchControls } from "./touch_controls.js?v=0.12.0";
-import { TypingKeyboard } from "./typing_keyboard.js?v=0.12.0";
-import { UIManager } from "./ui_manager.js?v=0.12.0";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.0";
+import { TouchControls } from "./touch_controls.js?v=0.12.1";
+import { TypingKeyboard } from "./typing_keyboard.js?v=0.12.1";
+import { UIManager } from "./ui_manager.js?v=0.12.1";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.1";
 
 const W = 1152.0;
 const H = 648.0;
@@ -185,6 +185,9 @@ const KNOWN_SPRITES = new Set([
 	"sprites/hollowknight/hollowknight_walking_1.png",
 	"sprites/hollowknight/hollowknight_walking_2.png",
 	"sprites/hollowknight/hollowknight_walk.png",
+	"sprites/noah/noah_idle.png",
+	"sprites/noah/noah_walking_1.png",
+	"sprites/noah/noah_walking_2.png",
 	"sprites/prieto/prieto_crouch.png",
 	"sprites/prieto/prieto_idle.png",
 	"sprites/prieto/prieto_jump.png",
@@ -264,7 +267,7 @@ class SuperCangrejosApp {
 			{ name: "MADELINE", color: Color.fromHex("ff3b5c") },
 			{ name: "HOLLOWKNIGHT", color: Color.fromHex("a9c4df") },
 			{ name: "YOSERYAGO", color: Color.fromHex("ff5a36") },
-			{ name: "10", color: new Color(0.3, 0.3, 0.3) },
+			{ name: "NOAH", color: Color.fromHex("00b4a0") },
 			{ name: "11", color: new Color(0.3, 0.3, 0.3) },
 			{ name: "12", color: new Color(0.3, 0.3, 0.3) },
 			{ name: "13", color: new Color(0.3, 0.3, 0.3) },
