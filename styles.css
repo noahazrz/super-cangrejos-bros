@@ -189,18 +189,37 @@ button {
 	background-position: center;
 }
 
+.ac-home-art {
+	inset: -14px;
+	background:
+		repeating-linear-gradient(
+			-45deg,
+			rgba(168, 85, 247, 0.24) 0 24px,
+			rgba(64, 18, 108, 0.22) 24px 48px
+		),
+		radial-gradient(ellipse at 72% 45%, rgba(139, 92, 246, 0.36), transparent 58%),
+		linear-gradient(155deg, #321254 0%, #1f0a38 56%, #130524 100%);
+	background-size: auto;
+	filter: blur(1.4px);
+}
+
 .ac-home-art::before {
 	content: "";
 	position: absolute;
 	inset: 0;
-	background: linear-gradient(90deg, rgba(6, 26, 41, 0.94) 0%, rgba(10, 32, 54, 0.80) 38%, rgba(16, 40, 50, 0.34) 76%, rgba(8, 22, 32, 0.72) 100%);
+	opacity: 0.85;
+	background-image: url("backgrounds/cangrejos_pattern.png");
+	background-size: 100px 200px;
+	background-repeat: repeat;
 }
 
 .ac-home-art::after {
 	content: "";
 	position: absolute;
 	inset: 0;
-	background: linear-gradient(0deg, rgba(6, 21, 32, 0.94) 0%, transparent 32%, transparent 72%, rgba(7, 24, 38, 0.45) 100%);
+	background:
+		linear-gradient(90deg, rgba(20, 6, 36, 0.68) 0%, rgba(28, 10, 48, 0.38) 42%, rgba(20, 6, 36, 0.14) 76%, rgba(18, 5, 32, 0.45) 100%),
+		linear-gradient(0deg, rgba(14, 4, 26, 0.72) 0%, transparent 28%, transparent 78%, rgba(18, 5, 32, 0.35) 100%);
 }
 
 .ac-menu-grain {
@@ -208,8 +227,8 @@ button {
 	inset: 0;
 	z-index: -1;
 	pointer-events: none;
-	opacity: 0.16;
-	background: repeating-linear-gradient(0deg, transparent 0 3px, rgba(148, 205, 185, 0.08) 3px 4px);
+	opacity: 0.14;
+	background: repeating-linear-gradient(0deg, transparent 0 3px, rgba(216, 180, 254, 0.08) 3px 4px);
 }
 
 .ac-home-hero {
@@ -228,7 +247,7 @@ button {
 .ac-home-hero-glow {
 	position: absolute;
 	inset: 8% 10% 4%;
-	background: linear-gradient(155deg, rgba(103, 228, 221, 0.18), rgba(230, 199, 143, 0.06) 65%, transparent);
+	background: linear-gradient(155deg, rgba(192, 132, 252, 0.22), rgba(230, 199, 143, 0.08) 65%, transparent);
 	clip-path: polygon(28% 0, 100% 0, 74% 100%, 0 100%);
 }
 
@@ -950,7 +969,8 @@ button {
 	background: rgba(11, 28, 38, 0.65);
 }
 
-.ac-menu-footer kbd {
+.ac-menu-footer kbd,
+.ac-inline-kbd {
 	font-family: inherit;
 	font-weight: 700;
 	border: 1px solid rgba(100, 124, 129, 0.55);
@@ -958,12 +978,21 @@ button {
 	color: #d6decb;
 }
 
+.ac-inline-kbd {
+	margin-left: 0.45cqw;
+	background: rgba(16, 43, 55, 0.78);
+	border-color: rgba(230, 199, 143, 0.45);
+	color: var(--ac-gold);
+	letter-spacing: 0.08em;
+}
+
 /* ==========================================================================
    STAGE SELECT — ARENA SETUP
    ========================================================================== */
 
 .ac-arena-bg {
-	filter: brightness(0.45) saturate(0.88);
+	inset: -32px;
+	filter: blur(22px) brightness(0.32) saturate(0.8);
 }
 
 .ac-arena-bg::after {

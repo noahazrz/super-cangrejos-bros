@@ -1,6 +1,6 @@
 # Super Cangrejos Bros WEB — Control de versiones
 
-Versión actual: **0.10.0** — Alpha 0.10.0
+Versión actual: **0.10.2** — Alpha 0.10.2
 Última actualización: 2026-12-10
 
 La fuente de verdad para el código es `src/version.js` (`APP_VERSION`, `APP_VERSION_LABEL`, `APP_BUILD`).
@@ -25,6 +25,14 @@ La etiqueta visible en el menú principal usa `APP_VERSION_LABEL`.
 6. No borres entradas antiguas del historial.
 
 ## Historial
+
+### 0.10.2 — 2026-12-10
+- Menú principal: fondo morado con rayas diagonales, patrón de cangrejos y blur
+
+
+### 0.10.1 — 2026-12-10
+- Selección de escenario: tecla C/mando para dificultad CPU y fondo más desenfocado
+
 
 ### 0.10.0 — 2026-12-10
 - Actualización completa de la UI al estilo Aether Clash (menús DOM, HUD de combate, diálogos y tipografía Rajdhani)

@@ -1,8 +1,8 @@
 import { isValidIntString } from "./core.js";
-import { Fighter } from "./fighter.js?v=0.10.0";
+import { Fighter } from "./fighter.js?v=0.10.2";
 import { ACTION_LABELS, ACTION_ORDER } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.10.0";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.10.2";
 
 function esc(str) {
 	return String(str ?? "")
@@ -310,8 +310,6 @@ export class UIManager {
 		const P = a.Page;
 
 		if (menuPage === P.MODE) {
-			const st = a.stages[a.stage_idx];
-			const bgUrl = a._get_bg_url(st.image);
 			const heroUrl = this._portraitUrl("FRAGA") || "";
 			const opts = [
 				{ idx: "01", title: "1 JUGADOR (VS CPU)", sub: "Elige tu rival. Domina el escenario." },
@@ -322,7 +320,7 @@ export class UIManager {
 			];
 
 			this.frontMenu.innerHTML = `
-				<div class="ac-home-art" style="background-image:url('${esc(bgUrl)}')"></div>
+				<div class="ac-home-art"></div>
 				<div class="ac-menu-grain"></div>
 				<div class="ac-home-hero">
 					<div class="ac-home-hero-glow"></div>
@@ -490,7 +488,7 @@ export class UIManager {
 						</div>
 						<div class="ac-roster-controls">
 							${a.vs_bot && !isOnline
-								? `<button type="button" class="ac-diff-cycle" data-cmd="diff">NIVEL: <b>${esc(a.CPU_DIFFICULTY_NAMES[a.cpu_difficulty])}</b></button>`
+								? `<button type="button" class="ac-diff-cycle" data-cmd="diff">NIVEL [C]: <b>${esc(a.CPU_DIFFICULTY_NAMES[a.cpu_difficulty])}</b></button>`
 								: ""}
 							<button type="button" class="ac-menu-primary ${confirmReady ? "is-ready" : ""}" data-cmd="confirm">
 								<span>${esc(confirmLabel)}</span><b>→</b>
@@ -630,7 +628,7 @@ export class UIManager {
 					</div>
 					<div class="ac-match-options">
 						<div>
-							<span class="ac-eyebrow">${a.vs_bot && !isOnline ? "DIFICULTAD DE LA CPU" : "MODO DE COMBATE"}</span>
+							<span class="ac-eyebrow">${a.vs_bot && !isOnline ? 'DIFICULTAD DE LA CPU <kbd class="ac-inline-kbd">C</kbd>' : "MODO DE COMBATE"}</span>
 							${a.vs_bot && !isOnline ? `
 								<div class="ac-difficulty-buttons" role="group" aria-label="Dificultad CPU">
 									${a.CPU_DIFFICULTY_NAMES.map((lbl, i) => `
@@ -651,7 +649,7 @@ export class UIManager {
 					</button>
 				</div>
 				<footer class="ac-menu-footer">
-					<span><kbd>W A S D</kbd> / <kbd>↑ ↓ ← →</kbd> ESCENARIO &nbsp; <kbd>ENTER</kbd> COMBATIR &nbsp; <kbd>O</kbd> OPCIONES &nbsp; <kbd>ESC</kbd> VOLVER</span>
+					<span><kbd>W A S D</kbd> / <kbd>↑ ↓ ← →</kbd> ESCENARIO ${a.vs_bot && !isOnline ? '&nbsp; <kbd>C</kbd> DIFICULTAD CPU' : ""} &nbsp; <kbd>ENTER</kbd> COMBATIR &nbsp; <kbd>O</kbd> OPCIONES &nbsp; <kbd>ESC</kbd> VOLVER</span>
 					<span>${esc(st.name)} · ${esc(st.location.toUpperCase())}</span>
 				</footer>
 			`;
