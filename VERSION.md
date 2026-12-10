@@ -1,6 +1,6 @@
 # Super Cangrejos Bros WEB — Control de versiones
 
-Versión actual: **0.9.0** — Alpha 0.9.0
+Versión actual: **0.9.4** — Alpha 0.9.4
 Última actualización: 2026-12-10
 
 La fuente de verdad para el código es `src/version.js` (`APP_VERSION`, `APP_VERSION_LABEL`, `APP_BUILD`).
@@ -25,6 +25,19 @@ La etiqueta visible en el menú principal usa `APP_VERSION_LABEL`.
 6. No borres entradas antiguas del historial.
 
 ## Historial
+
+### 0.9.4 — 2026-12-10
+- Online: el jugador que se une ya apunta y dispara con ratón, mando o táctil en el duelo 3D de PUJU
+
+### 0.9.3 — 2026-12-10
+- Online: la ulti de PUJU (duelo 3D) se sincroniza con el jugador que se une y ya no la juega la CPU
+
+### 0.9.2 — 2026-12-10
+- Online: al acabar la partida ambos vuelven a la selección de personaje; atrás también vuelve a la selección
+
+
+### 0.9.1 — 2026-12-10
+- yoseryago
 
 ### 0.9.0 — 2026-12-10
 - Añadido **YOSERYAGO** en el primer slot placeholder (índice 8).

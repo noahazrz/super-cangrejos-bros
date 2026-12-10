@@ -151,9 +151,12 @@ export class TouchControls {
 		const out = [];
 		const app = this.mainApp;
 		if (page === PAGE_FIGHT && app.round_over && app.over_timer > 60) {
-			const isClient = NetworkManager.is_online && !NetworkManager.is_host;
-			if (!isClient) out.push(this._b("jump", "OTRA", 1040, 540, 56, "2ecc71"));
-			out.push(this._b("back", "MENÚ", 930, 540, 44, "e63946"));
+			if (NetworkManager.is_online) {
+				out.push(this._b("jump", "SELECCIÓN", 1040, 540, 56, "2ecc71"));
+			} else {
+				out.push(this._b("jump", "OTRA", 1040, 540, 56, "2ecc71"));
+				out.push(this._b("back", "MENÚ", 930, 540, 44, "e63946"));
+			}
 		} else if (page === PAGE_FIGHT) {
 			const isYoseChar = (f) => f && String(f.char_name || "").toUpperCase() === "YOSERYAGO";
 			// En online, el cliente controla al jugador 2.

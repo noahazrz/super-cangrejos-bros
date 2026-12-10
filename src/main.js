@@ -5,8 +5,8 @@ import {
 	isTouchDevice, isValidIntString, lerp, randfRange, resPath,
 } from "./core.js";
 import { DiscordRPC } from "./discord_rpc.js";
-import { Duel3D } from "./duel3d.js?v=0.9.0";
-import { Fighter } from "./fighter.js?v=0.9.0";
+import { Duel3D } from "./duel3d.js?v=0.9.4";
+import { Fighter } from "./fighter.js?v=0.9.4";
 import {
 	ACTION_ORDER, DEFAULT_P1_KEYS, DEFAULT_P1_PAD, DEFAULT_P2_KEYS, DEFAULT_P2_PAD,
 	InputManager, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y,
@@ -17,13 +17,13 @@ import {
 	setMouseButton, setPhysicalKey,
 } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { NetworkUI } from "./network_ui.js?v=0.9.0";
-import { Renderer2D } from "./renderer2d.js?v=0.9.0";
+import { NetworkUI } from "./network_ui.js?v=0.9.4";
+import { Renderer2D } from "./renderer2d.js?v=0.9.4";
 import { StageData } from "./stage_data.js";
 import { stagePoint } from "./stage_point.js";
-import { TouchControls } from "./touch_controls.js?v=0.9.0";
-import { TypingKeyboard } from "./typing_keyboard.js?v=0.9.0";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.9.0";
+import { TouchControls } from "./touch_controls.js?v=0.9.4";
+import { TypingKeyboard } from "./typing_keyboard.js?v=0.9.4";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.9.4";
 
 const W = 1152.0;
 const H = 648.0;
@@ -300,12 +300,17 @@ class SuperCangrejosApp {
 		this.round_over = false;
 		this.over_timer = 0;
 		this.result_text = "";
+		// En online, tras el resultado se vuelve automáticamente a elegir personaje.
+		this.ONLINE_SELECT_RETURN_FRAMES = 240;
 		this.debug_boxes = false;
 
 		this.ultimates_live = [];
 		this.undertale = {};
 		this.duel = {};
 		this.duel_3d = null;
+		// Online PUJU duel: last input received from the joining player.
+		this._remote_duel_input = null;
+		this._remote_duel_input_at = 0;
 		this.blast_effects = [];
 
 		this.cam_center = new Vector2(768.0, 432.0);
@@ -1143,10 +1148,8 @@ class SuperCangrejosApp {
 			case Page.FIGHT:
 				if (this.round_over && this.over_timer > 60) {
 					if (NetworkManager.is_online) {
-						if (NetworkManager.is_host) {
-							NetworkManager.send_message({ type: "start_fight" });
-							this._start_fight();
-						}
+						if (NetworkManager.is_host) this._online_return_to_select();
+						else NetworkManager.send_message({ type: "request_select" });
 					} else {
 						this._start_fight();
 					}
@@ -1252,8 +1255,13 @@ class SuperCangrejosApp {
 		switch (this.page) {
 			case Page.FIGHT:
 				if (this.round_over && this.over_timer > 60) {
-					this._play_sfx(["menu_back"]);
-					this._leave_to_menu();
+					if (NetworkManager.is_online) {
+						if (NetworkManager.is_host) this._online_return_to_select();
+						else NetworkManager.send_message({ type: "request_select" });
+					} else {
+						this._play_sfx(["menu_back"]);
+						this._leave_to_menu();
+					}
 				}
 				break;
 			case Page.MODE:
@@ -1378,6 +1386,44 @@ class SuperCangrejosApp {
 		if (NetworkManager.is_online && NetworkManager.is_host) this._send_menu_state();
 	}
 
+	// Online: limpia el combate y deja a ambos jugadores en la selección de personaje.
+	_reset_fight_to_select() {
+		this.p1_locked = false;
+		this.p2_locked = false;
+		this.round_over = false;
+		this.over_timer = 0;
+		this._yose_pulse = null;
+		this._client_input_queue = [];
+		this.page = Page.SELECT;
+		if (this.yose_keyboard) this.yose_keyboard.close();
+		if (this.duel_3d) {
+			this.duel_3d.destroy();
+			this.duel_3d = null;
+		}
+		this.duel = {};
+		this.undertale = {};
+		this.hitstop = 0;
+		this.blast_effects.length = 0;
+		if (this.p1) this.p1.release_grab();
+		if (this.p2) this.p2.release_grab();
+		this._play_sfx(["menu_back"]);
+		this._discord_update_selecting();
+	}
+
+	// Online: el host devuelve a ambos jugadores a la selección de personaje.
+	_online_return_to_select() {
+		if (!NetworkManager.is_online || !NetworkManager.is_host) return;
+		this._reset_fight_to_select();
+		NetworkManager.send_message({ type: "return_select" });
+		this._send_menu_state();
+	}
+
+	// Online: el cliente recibe la orden del host y vuelve a la selección.
+	_apply_online_return_to_select() {
+		if (!NetworkManager.is_online || NetworkManager.is_host) return;
+		this._reset_fight_to_select();
+	}
+
 	_toggle_fullscreen() {
 		try {
 			const doc = document;
@@ -1485,7 +1531,10 @@ class SuperCangrejosApp {
 		if (this.page === Page.FIGHT || behindMenu) {
 			if (this.duel_3d) {
 				if (this.page === Page.FIGHT) this.duel_3d.step(delta);
-				if (NetworkManager.is_online && NetworkManager.is_host) this._send_game_state();
+				if (NetworkManager.is_online) {
+					if (NetworkManager.is_host) this._send_game_state();
+					else this._send_duel_input();
+				}
 			} else {
 				this._step_fight();
 				this._update_camera();
@@ -1581,6 +1630,9 @@ class SuperCangrejosApp {
 
 		if (this.round_over) {
 			this.over_timer += 1;
+			if (NetworkManager.is_online && NetworkManager.is_host && this.over_timer > this.ONLINE_SELECT_RETURN_FRAMES) {
+				this._online_return_to_select();
+			}
 		} else if (fighting && (!NetworkManager.is_online || NetworkManager.is_host)) {
 			this.time_left -= 1;
 			if (this.time_left <= 0) this._end_round();
@@ -1601,8 +1653,22 @@ class SuperCangrejosApp {
 			case "start_fight":
 				if (!NetworkManager.is_host) this._start_fight();
 				break;
+			case "request_select":
+				if (NetworkManager.is_host && this.page === Page.FIGHT && this.round_over && this.over_timer > 60) {
+					this._online_return_to_select();
+				}
+				break;
+			case "return_select":
+				if (!NetworkManager.is_host) this._apply_online_return_to_select();
+				break;
+			case "duel_input":
+				if (NetworkManager.is_host && this.duel_3d && m.inp && typeof m.inp === "object") {
+					this._remote_duel_input = m.inp;
+					this._remote_duel_input_at = performance.now();
+				}
+				break;
 			case "client_input":
-				if (NetworkManager.is_host && this.p2 && m.inp && typeof m.inp === "object") {
+				if (NetworkManager.is_host && !this.duel_3d && this.p2 && m.inp && typeof m.inp === "object") {
 					this._enqueue_client_input(m.inp);
 				}
 				break;
@@ -1730,6 +1796,7 @@ class SuperCangrejosApp {
 			ul: this.ultimates_live.map(({ owner, hit_cooldown, ...u }) => ({ ...u, o: owner === this.p1 ? 0 : 1 })),
 			ut: this._pack_undertale(),
 			dl: this.duel_3d ? 1 : 0,
+			d3: this.duel_3d ? this.duel_3d.snapshot() : null,
 			bl: this.blast_effects.map((b) => ({ x: b.pos.x, y: b.pos.y, o: b.col === this.p1.color ? 0 : 1, t: b.t })),
 		});
 	}
@@ -1772,7 +1839,18 @@ class SuperCangrejosApp {
 		} else {
 			this.undertale = {};
 		}
-		this.duel = m.dl ? { remote: true } : {};
+		if (m.dl) {
+			// Host started PUJU's 3D duel: show it locally and follow its snapshots.
+			if (this.page === Page.FIGHT && !this.duel_3d) this._start_remote_puju_duel_3d();
+			if (this.duel_3d && m.d3) this.duel_3d.apply_snapshot(m.d3);
+			this.duel = { remote: true };
+		} else if (this.duel_3d || Object.keys(this.duel).length > 0) {
+			if (this.duel_3d) {
+				this.duel_3d.destroy();
+				this.duel_3d = null;
+			}
+			this.duel = {};
+		}
 	}
 
 	_apply_game_state(m) {
@@ -2606,6 +2684,10 @@ class SuperCangrejosApp {
 	_start_puju_duel_3d(owner, victim, cfg) {
 		if (this.duel_3d != null) return;
 
+		this._client_input_queue = [];
+		this._remote_duel_input = null;
+		this._remote_duel_input_at = 0;
+
 		for (const f of [owner, victim]) {
 			f.vx = 0.0;
 			f.vy = 0.0;
@@ -2632,8 +2714,10 @@ class SuperCangrejosApp {
 		const labels = [`${d1.label || "P1"} - ${d1_name}`, `${d2_tag} - ${d2_name}`];
 		const colors = [d1.color, d2.color];
 		const textures = [this._get_duel_sprite(d1.char_name), this._get_duel_sprite(d2.char_name)];
-		// The 3D duel isn't networked: online, the CPU plays the remote player's slot
-		const bots = [false, this.vs_bot || NetworkManager.is_online];
+		// Online: the host simulates both slots (the remote input comes from the
+		// joining player) and replicates the state. Offline vs CPU keeps the bot.
+		const bots = [false, this.vs_bot];
+		const online = NetworkManager.is_online;
 
 		this.duel_3d.finished.connect((w) => this._on_puju_duel_finished(w));
 		this.duel_3d.shot_fired.connect(() => this._play_sfx(["punch"]));
@@ -2646,8 +2730,64 @@ class SuperCangrejosApp {
 
 		this.duel_3d.setup(
 			labels, colors, textures, bots, this.cpu_difficulty,
-			duration_sec, mouse_idx, (slot) => this._duel3d_input_provider(slot), new Vector2(W, H)
+			duration_sec, mouse_idx, (slot) => this._duel3d_input_provider(slot), new Vector2(W, H),
+			{ online, viewSlot: 0, viewOnly: false }
 		);
+	}
+
+	// Online client: renders the host's duel and sends its input back.
+	_start_remote_puju_duel_3d() {
+		if (this.duel_3d != null) return;
+		const d1 = this.p1;
+		const d2 = this.p2;
+		if (!d1 || !d2) return;
+
+		const d1_name = Fighter.display_name(d1.char_name);
+		const d2_name = Fighter.display_name(d2.char_name);
+		const d2_tag = d2.label || "P2";
+		const labels = [`${d1.label || "P1"} - ${d1_name}`, `${d2_tag} - ${d2_name}`];
+		const colors = [d1.color, d2.color];
+		const textures = [this._get_duel_sprite(d1.char_name), this._get_duel_sprite(d2.char_name)];
+
+		this.duel = { remote: true };
+		this.duel_3d = new Duel3D(this.glCanvas, this.stageEl);
+		this.duel_3d.shot_fired.connect(() => this._play_sfx(["punch"]));
+		this.duel_3d.player_hit.connect(() => this._play_sfx(["hit_heavy", "hit_punch"]));
+
+		const cfg = Fighter.ultimate_for("PUJU");
+		const duration_sec = Number(cfg.duration ?? 600) / 60.0;
+		this.duel_3d.setup(
+			labels, colors, textures, [false, false], this.cpu_difficulty,
+			duration_sec, 1, () => this._duel3d_remote_provider(), new Vector2(W, H),
+			{ online: true, viewSlot: 1, viewOnly: true }
+		);
+	}
+
+	// Online client input reader: the joining player uses their P1 bindings,
+	// exactly like during the normal fight.
+	_duel3d_remote_provider() {
+		const inp = this._read_player_inputs(1, this.p1_keys, this.p1_pad);
+		const connected = getConnectedGamepads();
+		if (connected.length >= 1) {
+			const pad = connected[0];
+			const PAD_LOOK_DEADZONE = 0.15;
+			const rx = getJoyAxis(pad, JOY_AXIS_RIGHT_X);
+			const ry = getJoyAxis(pad, JOY_AXIS_RIGHT_Y);
+			inp.look_x = Math.abs(rx) > PAD_LOOK_DEADZONE ? rx : 0.0;
+			inp.look_y = Math.abs(ry) > PAD_LOOK_DEADZONE ? ry : 0.0;
+			inp.has_pad = true;
+		} else {
+			inp.look_x = 0.0;
+			inp.look_y = 0.0;
+			inp.has_pad = false;
+		}
+		return inp;
+	}
+
+	_send_duel_input() {
+		if (!NetworkManager.is_online || NetworkManager.is_host || !this.duel_3d) return;
+		const inp = this.duel_3d.sample_input(this.duel_3d.view_slot, 1.0 / 60.0);
+		if (inp) NetworkManager.send_message({ type: "duel_input", inp });
 	}
 
 	_get_duel_sprite(char_name) {
@@ -2667,6 +2807,16 @@ class SuperCangrejosApp {
 	}
 
 	_duel3d_input_provider(slot) {
+		// Online host: the second slot is controlled by the joining player.
+		if (NetworkManager.is_online && NetworkManager.is_host && slot === 1) {
+			const remote = this._remote_duel_input;
+			const age = (performance.now() - this._remote_duel_input_at) / 1000.0;
+			if (!remote) return { remote: true };
+			// If the client goes silent, keep its aim but stop movement / shooting.
+			if (age > 0.75) return { remote: true, yaw: remote.yaw, pitch: remote.pitch };
+			return { ...remote, remote: true };
+		}
+
 		const player_id = slot + 1;
 		const keys_map = player_id === 1 ? this.p1_keys : this.p2_keys;
 		const pad_map = player_id === 1 ? this.p1_pad : this.p2_pad;

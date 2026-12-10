@@ -1,8 +1,8 @@
 import { Color, PI, Rect2, TAU, Vector2, clamp, isValidIntString, lerp } from "./core.js";
-import { Fighter } from "./fighter.js?v=0.9.0";
+import { Fighter } from "./fighter.js?v=0.9.4";
 import { InputManager } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.9.0";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.9.4";
 
 const FONT_FAMILY = '"Segoe UI", system-ui, -apple-system, sans-serif';
 
@@ -1147,9 +1147,13 @@ export class Renderer2D {
 			this._text("GAME!", 270, 110, Color.fromHex("ff4d6d"));
 			this._text(a.result_text, 360, 48, Color.fromHex("ffd166"));
 			if (a.over_timer > 60) {
-				const isClient = NetworkManager.is_online && !NetworkManager.is_host;
-				const rematch = isClient ? "Esperando revancha del host..." : "Enter / Botón A / Tap: Revancha";
-				this._text(`${rematch}        Esc / Botón B: Menú`, 430, 24, new Color(1, 1, 1, 0.85));
+				if (NetworkManager.is_online) {
+					const frames = a.ONLINE_SELECT_RETURN_FRAMES || 240;
+					const secs = Math.max(0, Math.ceil((frames - a.over_timer) / 60));
+					this._text(`VOLVIENDO A SELECCIÓN DE PERSONAJE EN ${secs}s`, 430, 24, new Color(1, 1, 1, 0.85));
+				} else {
+					this._text("Enter / Botón A / Tap: Revancha        Esc / Botón B: Menú", 430, 24, new Color(1, 1, 1, 0.85));
+				}
 			}
 		}
 	}
@@ -2104,7 +2108,7 @@ export class Renderer2D {
 		if (d.remote) {
 			this._drawRect(new Rect2(0, 0, a.W, a.H), new Color(0, 0, 0, 0.82), true);
 			this._text("¡DUELO DE PUJU EN CURSO!", 270, 48, Color.fromHex("ff4d6d"));
-			this._text("Online la CPU juega tu lado del duelo", 330, 22, Color.fromHex("ffd166"));
+			this._text("Sincronizando duelo...", 330, 22, Color.fromHex("ffd166"));
 			return;
 		}
 		const cfg = d.cfg;

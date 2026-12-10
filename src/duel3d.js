@@ -1,5 +1,5 @@
 import { Color, PI, Signal, TAU, Vector2, clamp, isTouchDevice, lerp, wrapf } from "./core.js";
-import { getConnectedGamepads, isMouseButtonPressed } from "./input_manager.js";
+import { getConnectedGamepads, isMouseButtonPressed, setMouseButton } from "./input_manager.js";
 import { stagePoint } from "./stage_point.js";
 
 const MOVE_SPEED = 6.5;
@@ -169,6 +169,15 @@ export class Duel3D {
 		this.mouse_slot = -1;
 		this.input_provider = null;
 
+		// Online: the host simulates the duel and replicates it; the client only
+		// renders the snapshots and sends its input back to the host.
+		this._online = false;
+		this._view_only = false;
+		this.view_slot = 0;
+		this._snapshot_applied = false;
+		this._tracer_seq = 0;
+		this._last_snapshot_tracer = 0;
+
 		this._players = [];
 		this._boxes = [];
 		this._tracers = [];
@@ -210,12 +219,17 @@ export class Duel3D {
 		}
 	}
 
-	setup(labels, colors, textures, bots, difficulty, duration_sec, mouse_idx, provider, view_size) {
+	setup(labels, colors, textures, bots, difficulty, duration_sec, mouse_idx, provider, view_size, opts = {}) {
 		this.bot_level = clamp(difficulty | 0, 0, 2);
 		this.time_left = duration_sec;
+		this._online = Boolean(opts.online);
+		this._view_only = Boolean(opts.viewOnly);
+		this.view_slot = opts.viewSlot === 1 ? 1 : 0;
+		// Online each player watches their own full-screen view, never split-screen.
+		this._split = !this._online && !(Boolean(bots[0]) || Boolean(bots[1]));
+		if (this._view_only) mouse_idx = this.view_slot;
 		this.mouse_slot = mouse_idx;
 		this.input_provider = provider;
-		this._split = !(Boolean(bots[0]) || Boolean(bots[1]));
 		this._touch_view_size = view_size ? view_size.clone() : new Vector2(1152.0, 648.0);
 		this._is_touch = isTouchDevice();
 
@@ -232,7 +246,7 @@ export class Duel3D {
 		if (this.glCanvas) {
 			this.glCanvas.style.display = "block";
 		}
-		if (this.mouse_slot >= 0 && !this._is_touch && this.stageEl.requestPointerLock) {
+		if (this.mouse_slot >= 0 && !this._is_touch && !this._view_only && this.stageEl.requestPointerLock) {
 			try {
 				this.stageEl.requestPointerLock();
 			} catch {}
@@ -292,6 +306,7 @@ export class Duel3D {
 		});
 
 		this._addListener(this.stageEl, "mousedown", (e) => {
+			setMouseButton(e.button, true);
 			if (this._paused || this._ended || this._is_touch) return;
 			if (this.mouse_slot >= 0 && document.pointerLockElement !== this.stageEl) {
 				if (this.stageEl.requestPointerLock) {
@@ -302,7 +317,8 @@ export class Duel3D {
 			}
 		});
 
-		this._addListener(window, "mouseup", () => {
+		this._addListener(window, "mouseup", (e) => {
+			setMouseButton(e.button, false);
 			draggingMouse = false;
 		});
 
@@ -451,7 +467,7 @@ export class Duel3D {
 
 	_human_cmd(slot, delta = 0.016) {
 		const cmd = this._no_cmd();
-		if (this._is_touch && slot === 0) {
+		if (this._is_touch && slot === this.view_slot) {
 			const joy = this._touch_joy_axes();
 			const TOUCH_DEADZONE = 0.2;
 			cmd.fwd = Math.abs(joy.y) > TOUCH_DEADZONE ? -joy.y : 0.0;
@@ -465,20 +481,30 @@ export class Duel3D {
 		const l = inp.left ? 1.0 : 0.0;
 		const r = inp.right ? 1.0 : 0.0;
 		const kick = Boolean(inp.kick);
+		const remote = Boolean(inp.remote);
 
-		let strafe_mode = kick || Boolean(inp.has_pad);
+		let strafe_mode = kick || Boolean(inp.has_pad) || remote;
 		let shoot = Boolean(inp.punch);
 
-		const look_x = Number(inp.look_x || 0.0);
-		const look_y = Number(inp.look_y || 0.0);
-		if (Math.abs(look_x) > 0.01 || Math.abs(look_y) > 0.01) {
+		if (remote) {
+			// The remote player sends its absolute aim; it is authoritative for it.
 			const p = this._players[slot];
-			p.yaw -= look_x * PAD_LOOK_SENS * delta;
-			p.pitch = clamp(p.pitch - look_y * PAD_LOOK_SENS * delta, -1.2, 1.2);
-			strafe_mode = true;
+			const yaw = Number(inp.yaw);
+			const pitch = Number(inp.pitch);
+			if (Number.isFinite(yaw)) p.yaw = yaw;
+			if (Number.isFinite(pitch)) p.pitch = clamp(pitch, -1.2, 1.2);
+		} else {
+			const look_x = Number(inp.look_x || 0.0);
+			const look_y = Number(inp.look_y || 0.0);
+			if (Math.abs(look_x) > 0.01 || Math.abs(look_y) > 0.01) {
+				const p = this._players[slot];
+				p.yaw -= look_x * PAD_LOOK_SENS * delta;
+				p.pitch = clamp(p.pitch - look_y * PAD_LOOK_SENS * delta, -1.2, 1.2);
+				strafe_mode = true;
+			}
 		}
 
-		if (slot === this.mouse_slot) {
+		if (slot === this.mouse_slot && !remote) {
 			strafe_mode = true;
 			shoot = shoot || kick || isMouseButtonPressed(0);
 		}
@@ -488,6 +514,118 @@ export class Duel3D {
 		cmd.shoot = shoot;
 		cmd.jump = Boolean(inp.jump);
 		return cmd;
+	}
+
+	// Client-side helper: reads the local player's intent and current aim so the
+	// host can simulate that slot. Also applies gamepad look locally so aiming
+	// feels immediate between snapshots.
+	sample_input(slot, delta = 1.0 / 60.0) {
+		if (this._players.length === 0) return null;
+		const p = this._players[slot];
+		const inp = this.input_provider ? (this.input_provider(slot) || {}) : {};
+		const out = {
+			left: Boolean(inp.left), right: Boolean(inp.right),
+			up: Boolean(inp.up), down: Boolean(inp.down),
+			jump: Boolean(inp.jump), punch: Boolean(inp.punch), kick: Boolean(inp.kick),
+		};
+		if (this._is_touch && slot === this.view_slot) {
+			const joy = this._touch_joy_axes();
+			const dz = 0.2;
+			out.left = joy.x < -dz;
+			out.right = joy.x > dz;
+			out.up = joy.y < -dz;
+			out.down = joy.y > dz;
+			out.punch = out.punch || this._touch_shoot;
+			this._touch_shoot = false;
+		} else {
+			out.punch = out.punch || out.kick || isMouseButtonPressed(0);
+		}
+		const lookX = Number(inp.look_x || 0.0);
+		const lookY = Number(inp.look_y || 0.0);
+		if (Math.abs(lookX) > 0.01 || Math.abs(lookY) > 0.01) {
+			p.yaw -= lookX * PAD_LOOK_SENS * delta;
+			p.pitch = clamp(p.pitch - lookY * PAD_LOOK_SENS * delta, -1.2, 1.2);
+		}
+		out.yaw = p.yaw;
+		out.pitch = p.pitch;
+		return out;
+	}
+
+	// Host-side state replication for online duels.
+	snapshot() {
+		if (this._players.length === 0) return null;
+		return {
+			t: this.time_left,
+			i: this._intro,
+			b: this._banner_text,
+			e: this._ended ? 1 : 0,
+			et: this._end_timer,
+			w: this._winner,
+			p: this._players.map((p) => ({
+				x: p.pos.x, y: p.pos.y, z: p.pos.z,
+				yaw: p.yaw, pitch: p.pitch,
+				hp: p.hp, fl: p.flash_t, cd: p.cooldown,
+			})),
+			tr: this._tracers.map((t) => ({
+				id: t.id,
+				f: [t.from.x, t.from.y, t.from.z],
+				to: [t.to.x, t.to.y, t.to.z],
+			})),
+		};
+	}
+
+	// Client-side state application. The local slot keeps its own aim so mouse /
+	// gamepad look stays responsive; everything else comes from the host.
+	apply_snapshot(s) {
+		if (!s || this._players.length === 0) return;
+		if (Number.isFinite(Number(s.t))) this.time_left = Number(s.t);
+		if (Number.isFinite(Number(s.i))) this._intro = Number(s.i);
+		if (s.b !== undefined) this._banner_text = String(s.b);
+		this._ended = Boolean(s.e);
+		if (Number.isFinite(Number(s.et))) this._end_timer = Number(s.et);
+		if (Number.isFinite(Number(s.w))) this._winner = Number(s.w);
+
+		const first = !this._snapshot_applied;
+		this._snapshot_applied = true;
+		const arr = Array.isArray(s.p) ? s.p : [];
+		for (let i = 0; i < this._players.length && i < arr.length; i++) {
+			const p = this._players[i];
+			const d = arr[i] || {};
+			if (Number.isFinite(Number(d.x))) p.pos.x = Number(d.x);
+			if (Number.isFinite(Number(d.y))) p.pos.y = Number(d.y);
+			if (Number.isFinite(Number(d.z))) p.pos.z = Number(d.z);
+			if (first || i !== this.view_slot) {
+				if (Number.isFinite(Number(d.yaw))) p.yaw = Number(d.yaw);
+				if (Number.isFinite(Number(d.pitch))) p.pitch = Number(d.pitch);
+			}
+			const hp = Number(d.hp);
+			if (Number.isFinite(hp)) {
+				if (!first && hp < p.hp) this.player_hit.emit(i, false);
+				p.hp = hp;
+			}
+			if (Number.isFinite(Number(d.fl))) p.flash_t = Number(d.fl);
+			if (Number.isFinite(Number(d.cd))) p.cooldown = Number(d.cd);
+		}
+
+		if (Array.isArray(s.tr)) {
+			let maxSeen = this._last_snapshot_tracer;
+			this._tracers = s.tr.map((t) => {
+				const id = Number(t.id) || 0;
+				if (id > maxSeen) maxSeen = id;
+				const f = Array.isArray(t.f) ? t.f : [0, 0, 0];
+				const to = Array.isArray(t.to) ? t.to : [0, 0, 0];
+				return {
+					id,
+					from: { x: Number(f[0]) || 0, y: Number(f[1]) || 0, z: Number(f[2]) || 0 },
+					to: { x: Number(to[0]) || 0, y: Number(to[1]) || 0, z: Number(to[2]) || 0 },
+					ttl: 0.06,
+				};
+			});
+			if (maxSeen > this._last_snapshot_tracer) {
+				this._last_snapshot_tracer = maxSeen;
+				this.shot_fired.emit(0);
+			}
+		}
 	}
 
 	_bot_cmd(slot, delta) {
@@ -527,7 +665,7 @@ export class Duel3D {
 	}
 
 	step(delta = 1.0 / 60.0) {
-		if (this._paused || this._players.length === 0) return;
+		if (this._paused || this._view_only || this._players.length === 0) return;
 
 		for (let i = this._tracers.length - 1; i >= 0; i--) {
 			this._tracers[i].ttl -= delta;
@@ -779,7 +917,7 @@ export class Duel3D {
 			y: from.y + hb.right.y * 0.22 - hb.up.y * 0.22 + hb.fwd.y * 0.6,
 			z: from.z + hb.right.z * 0.22 - hb.up.z * 0.22 + hb.fwd.z * 0.6,
 		};
-		this._tracers.push({ from: muzzle, to: end, ttl: 0.06 });
+		this._tracers.push({ id: ++this._tracer_seq, from: muzzle, to: end, ttl: 0.06 });
 	}
 
 	_time_up() {
@@ -949,8 +1087,9 @@ export class Duel3D {
 			gl.enable(gl.SCISSOR_TEST);
 
 			for (let v = 0; v < views; v++) {
-				const p = this._players[v];
-				const opp = this._players[1 - v];
+				const camIdx = this._split ? v : this.view_slot;
+				const p = this._players[camIdx];
+				const opp = this._players[1 - camIdx];
 				const vx = Math.round(v * vw * dpr);
 				const vwidth = Math.round(vw * dpr);
 				gl.viewport(vx, 0, vwidth, gh);
@@ -1113,7 +1252,7 @@ export class Duel3D {
 			const area = this._split
 				? { x: i * vw, y: 0, w: vw, h: viewH }
 				: { x: 0, y: 0, w: viewW, h: viewH };
-			const own = this._split || i === 0;
+			const own = this._split || i === this.view_slot;
 
 			if (own && p.flash_t > 0) {
 				ctx2d.fillStyle = `rgba(255,0,0,${clamp(p.flash_t * 1.6, 0.0, 0.5)})`;
