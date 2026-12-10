@@ -1,6 +1,6 @@
 # Super Cangrejos Bros WEB — Control de versiones
 
-Versión actual: **0.9.6** — Alpha 0.9.6
+Versión actual: **0.9.9** — Alpha 0.9.9
 Última actualización: 2026-12-10
 
 La fuente de verdad para el código es `src/version.js` (`APP_VERSION`, `APP_VERSION_LABEL`, `APP_BUILD`).
@@ -25,6 +25,18 @@ La etiqueta visible en el menú principal usa `APP_VERSION_LABEL`.
 6. No borres entradas antiguas del historial.
 
 ## Historial
+
+### 0.9.9 — 2026-12-10
+- YOSERYAGO: sonido propio de explosión (Yoser Yago) en lugar de hadouken
+
+
+### 0.9.8 — 2026-12-10
+- YOSERYAGO un 33,33 % más pequeño
+
+
+### 0.9.7 — 2026-12-10
+- yoser futaba
+
 
 ### 0.9.6 — 2026-12-10
 - Ajusta el alcance de las ondas de Futaba: YAGO corta y YOSER expansiva

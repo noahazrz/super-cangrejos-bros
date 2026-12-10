@@ -1,0 +1,133 @@
+diff --git a/src/fighter.js b/src/fighter.js
+index f3da5b6..94ce452 100644
+--- a/src/fighter.js
++++ b/src/fighter.js
+@@ -29,6 +29,8 @@ export class Fighter {
+ 	static GRAVITY_FALL = 0.5;
+ 	static GRAVITY = 0.65;
+ 	static BODY_W = 40.0;
++	// YOSERYAGO mide 2/3 de su tamaño original (un 33,33 % más pequeño).
++	static YOSE_SCALE = 2.0 / 3.0;
+ 	static PLAT_EDGE = 8.0;
+ 	static DROP_FRAMES = 10;
+ 	static MAX_STOCKS = 3;
+@@ -118,7 +120,7 @@ export class Fighter {
+ 		PUJU: { reach: 60.0, startup: 5, throw_mult: 1.0, hold: 65 },
+ 		MADELINE: { reach: 56.0, startup: 5, throw_mult: 1.0, hold: 65 },
+ 		HOLLOWKNIGHT: { reach: 60.0, startup: 5, throw_mult: 1.0, hold: 68 },
+-		YOSERYAGO: { reach: 70.0, startup: 5, throw_mult: 1.05, hold: 68 },
++		YOSERYAGO: { reach: 70.0 * Fighter.YOSE_SCALE, h: 85.0 * Fighter.YOSE_SCALE, startup: 5, throw_mult: 1.05, hold: 68 },
+ 	};
+ 
+ 	static grab_stats_for(c_name) {
+@@ -308,6 +310,16 @@ export class Fighter {
+ 			Fighter.tweak(m, "kick", "air_side", { startup: 7, active: 6, recovery: 14, dmg: 14, stun: 21, reach: 280.0, hy: -152.0, hh: 152.0, push: 13.0 });
+ 			Fighter.tweak(m, "kick", "air_up", { startup: 7, active: 6, recovery: 15, dmg: 15, stun: 22, reach: 270.0, hy: -250.0, hh: 172.0, push: 14.0 });
+ 			Fighter.tweak(m, "kick", "air_down", { startup: 7, active: 6, recovery: 14, dmg: 13, stun: 20, reach: 280.0, hy: -60.0, hh: 132.0, push: 11.0 });
++
++			// Tamaño reducido a 2/3: se escalan solo las cajas de golpe (alcance y posición),
++			// no el daño, el empuje, los frames ni la velocidad.
++			for (const kind of ["punch", "kick"]) {
++				for (const mv of Object.values(m[kind])) {
++					mv.reach *= Fighter.YOSE_SCALE;
++					mv.hy *= Fighter.YOSE_SCALE;
++					mv.hh *= Fighter.YOSE_SCALE;
++				}
++			}
+ 		}
+ 		return m;
+ 	}
+@@ -635,6 +647,11 @@ export class Fighter {
+ 		return this.char_name.toUpperCase() === "YOSERYAGO";
+ 	}
+ 
++	// Factor de tamaño del cuerpo (1.0 para todos salvo YOSERYAGO).
++	body_scale() {
++		return this.is_yoseryago() ? Fighter.YOSE_SCALE : 1.0;
++	}
++
+ 	_start_madeline_dash(grounded) {
+ 		this.dash_charges = Math.max(0, this.dash_charges - 1);
+ 		let dx = (this.inp.right ? 1 : 0) - (this.inp.left ? 1 : 0);
+@@ -736,13 +753,14 @@ export class Fighter {
+ 			}
+ 			return new Rect2(this.x - 14.0, this.y - 56.0, 28.0, 56.0);
+ 		}
++		const k = this.body_scale();
+ 		if (this.crouching()) {
+ 			if (this.char_name.toUpperCase() === "ALBA") {
+ 				return new Rect2(this.x - 16.0, this.y - 32.0, 32.0, 32.0);
+ 			}
+-			return new Rect2(this.x - 18.0, this.y - 55.0, 36.0, 55.0);
++			return new Rect2(this.x - 18.0 * k, this.y - 55.0 * k, 36.0 * k, 55.0 * k);
+ 		}
+-		return new Rect2(this.x - 18.0, this.y - 110.0, 36.0, 110.0);
++		return new Rect2(this.x - 18.0 * k, this.y - 110.0 * k, 36.0 * k, 110.0 * k);
+ 	}
+ 
+ 	atk_rect() {
+diff --git a/src/main.js b/src/main.js
+index b79fcbf..b04bc56 100644
+--- a/src/main.js
++++ b/src/main.js
+@@ -1948,7 +1948,8 @@ class SuperCangrejosApp {
+ 		if (this.p1.state === Fighter.St.ULTIMATE || this.p2.state === Fighter.St.ULTIMATE) return;
+ 		if (Math.abs(this.p1.y - this.p2.y) > 80.0) return;
+ 		const dx = this.p2.x - this.p1.x;
+-		const overlap = Fighter.BODY_W - Math.abs(dx);
++		const body_w = Fighter.BODY_W * (this.p1.body_scale() + this.p2.body_scale()) * 0.5;
++		const overlap = body_w - Math.abs(dx);
+ 		if (overlap > 0.0) {
+ 			const s = dx >= 0.0 ? 1.0 : -1.0;
+ 			this.p1.x -= s * overlap * 0.5;
+diff --git a/src/renderer2d.js b/src/renderer2d.js
+index 96e7a6f..ca78ed7 100644
+--- a/src/renderer2d.js
++++ b/src/renderer2d.js
+@@ -1446,8 +1446,9 @@ export class Renderer2D {
+ 
+ 		const max_r = Number(dt.reach ?? 200.0) * 0.5 * (big ? 1.0 : 0.85);
+ 		const cx = fx;
+-		const cy = up ? fy - 96.0 : (down ? fy - 26.0 : fy - 58.0);
+-		const r = 16.0 + t * max_r;
++		const bs = f.body_scale();
++		const cy = up ? fy - 96.0 * bs : (down ? fy - 26.0 * bs : fy - 58.0 * bs);
++		const r = 16.0 * bs + t * max_r;
+ 		const fade = clamp(t, 0.0, 1.0);
+ 		const col_a = Color.fromHex("3dff9e", 0.85 * fade);
+ 		const col_b = Color.fromHex("ffa85c", 0.7 * fade);
+@@ -1475,11 +1476,12 @@ export class Renderer2D {
+ 		const d = f.facing;
+ 		const fall = f.fall_amount();
+ 		const is_madeline = f.is_madeline();
+-		const label_y = is_madeline ? (fy - 76.0 + fall * 45.0) : (fy - 130.0 + fall * 85.0);
++		const bs = f.body_scale();
++		const label_y = is_madeline ? (fy - 76.0 + fall * 45.0) : (fy - 130.0 * bs + fall * 85.0 * bs);
+ 		const now = this._nowMs();
+ 
+ 		if (f.on_ground) {
+-			this._drawLine(new Vector2(fx - 24, fy + 4), new Vector2(fx + 24, fy + 4), new Color(0, 0, 0, 0.4), 6.0, true);
++			this._drawLine(new Vector2(fx - 24 * bs, fy + 4), new Vector2(fx + 24 * bs, fy + 4), new Color(0, 0, 0, 0.4), 6.0, true);
+ 		}
+ 
+ 		if (f.invulnerable_timer > 0) {
+@@ -1487,8 +1489,8 @@ export class Renderer2D {
+ 				this._drawArc(new Vector2(fx, fy - 55.0), 50.0, 0.0, TAU, Color.fromHex("ff8c42", 0.85), 3.0);
+ 			}
+ 			const pulse = 0.5 + 0.5 * Math.sin(now * 0.02);
+-			this._drawCircle(new Vector2(fx, fy - 55.0), 55.0, Color.fromHex("00e5ff", 0.3 * pulse));
+-			this._drawArc(new Vector2(fx, fy - 55.0), 52.0, 0.0, TAU, Color.fromHex("00e5ff", 0.7 * pulse), 2.5);
++			this._drawCircle(new Vector2(fx, fy - 55.0 * bs), 55.0 * bs, Color.fromHex("00e5ff", 0.3 * pulse));
++			this._drawArc(new Vector2(fx, fy - 55.0 * bs), 52.0 * bs, 0.0, TAU, Color.fromHex("00e5ff", 0.7 * pulse), 2.5);
+ 		}
+ 
+ 		if (f.charging) {
+@@ -1588,7 +1590,7 @@ export class Renderer2D {
+ 		}
+ 
+ 		if (tex) {
+-			const baseH = is_madeline ? 60.0 : (is_yose ? 160.0 : 120.0);
++			const baseH = is_madeline ? 60.0 : (is_yose ? 160.0 * bs : 120.0);
+ 			let h = baseH;
+ 			if (f.char_name.toUpperCase() === "ALBA" && f.crouching()) {
+ 				h = 60.0;

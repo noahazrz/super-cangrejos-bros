@@ -1,8 +1,8 @@
 import { Color, PI, Rect2, TAU, Vector2, clamp, isValidIntString, lerp } from "./core.js";
-import { Fighter } from "./fighter.js?v=0.9.6";
+import { Fighter } from "./fighter.js?v=0.9.9";
 import { InputManager } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.9.6";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.9.9";
 
 const FONT_FAMILY = '"Segoe UI", system-ui, -apple-system, sans-serif';
 
@@ -1446,8 +1446,9 @@ export class Renderer2D {
 
 		const max_r = Number(dt.reach ?? 200.0) * 0.5 * (big ? 1.0 : 0.85);
 		const cx = fx;
-		const cy = up ? fy - 96.0 : (down ? fy - 26.0 : fy - 58.0);
-		const r = 16.0 + t * max_r;
+		const bs = f.body_scale();
+		const cy = up ? fy - 96.0 * bs : (down ? fy - 26.0 * bs : fy - 58.0 * bs);
+		const r = 16.0 * bs + t * max_r;
 		const fade = clamp(t, 0.0, 1.0);
 		const col_a = Color.fromHex("3dff9e", 0.85 * fade);
 		const col_b = Color.fromHex("ffa85c", 0.7 * fade);
@@ -1475,11 +1476,12 @@ export class Renderer2D {
 		const d = f.facing;
 		const fall = f.fall_amount();
 		const is_madeline = f.is_madeline();
-		const label_y = is_madeline ? (fy - 76.0 + fall * 45.0) : (fy - 130.0 + fall * 85.0);
+		const bs = f.body_scale();
+		const label_y = is_madeline ? (fy - 76.0 + fall * 45.0) : (fy - 130.0 * bs + fall * 85.0 * bs);
 		const now = this._nowMs();
 
 		if (f.on_ground) {
-			this._drawLine(new Vector2(fx - 24, fy + 4), new Vector2(fx + 24, fy + 4), new Color(0, 0, 0, 0.4), 6.0, true);
+			this._drawLine(new Vector2(fx - 24 * bs, fy + 4), new Vector2(fx + 24 * bs, fy + 4), new Color(0, 0, 0, 0.4), 6.0, true);
 		}
 
 		if (f.invulnerable_timer > 0) {
@@ -1487,8 +1489,8 @@ export class Renderer2D {
 				this._drawArc(new Vector2(fx, fy - 55.0), 50.0, 0.0, TAU, Color.fromHex("ff8c42", 0.85), 3.0);
 			}
 			const pulse = 0.5 + 0.5 * Math.sin(now * 0.02);
-			this._drawCircle(new Vector2(fx, fy - 55.0), 55.0, Color.fromHex("00e5ff", 0.3 * pulse));
-			this._drawArc(new Vector2(fx, fy - 55.0), 52.0, 0.0, TAU, Color.fromHex("00e5ff", 0.7 * pulse), 2.5);
+			this._drawCircle(new Vector2(fx, fy - 55.0 * bs), 55.0 * bs, Color.fromHex("00e5ff", 0.3 * pulse));
+			this._drawArc(new Vector2(fx, fy - 55.0 * bs), 52.0 * bs, 0.0, TAU, Color.fromHex("00e5ff", 0.7 * pulse), 2.5);
 		}
 
 		if (f.charging) {
@@ -1588,7 +1590,7 @@ export class Renderer2D {
 		}
 
 		if (tex) {
-			const baseH = is_madeline ? 60.0 : (is_yose ? 160.0 : 120.0);
+			const baseH = is_madeline ? 60.0 : (is_yose ? 160.0 * bs : 120.0);
 			let h = baseH;
 			if (f.char_name.toUpperCase() === "ALBA" && f.crouching()) {
 				h = 60.0;

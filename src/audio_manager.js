@@ -25,6 +25,7 @@ const KNOWN_SOUNDS = new Map([
 	["ready", "sounds/ready.wav"],
 	["ultimate_go", "sounds/ultimate_go.wav"],
 	["win", "sounds/win.wav"],
+	["yoseryago_boom", "sounds/yoseryago_boom.wav"],
 ]);
 
 function dbToLinear(db) {

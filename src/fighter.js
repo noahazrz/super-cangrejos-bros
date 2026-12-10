@@ -29,6 +29,8 @@ export class Fighter {
 	static GRAVITY_FALL = 0.5;
 	static GRAVITY = 0.65;
 	static BODY_W = 40.0;
+	// YOSERYAGO mide 2/3 de su tamaño original (un 33,33 % más pequeño).
+	static YOSE_SCALE = 2.0 / 3.0;
 	static PLAT_EDGE = 8.0;
 	static DROP_FRAMES = 10;
 	static MAX_STOCKS = 3;
@@ -118,7 +120,7 @@ export class Fighter {
 		PUJU: { reach: 60.0, startup: 5, throw_mult: 1.0, hold: 65 },
 		MADELINE: { reach: 56.0, startup: 5, throw_mult: 1.0, hold: 65 },
 		HOLLOWKNIGHT: { reach: 60.0, startup: 5, throw_mult: 1.0, hold: 68 },
-		YOSERYAGO: { reach: 70.0, startup: 5, throw_mult: 1.05, hold: 68 },
+		YOSERYAGO: { reach: 70.0 * Fighter.YOSE_SCALE, h: 85.0 * Fighter.YOSE_SCALE, startup: 5, throw_mult: 1.05, hold: 68 },
 	};
 
 	static grab_stats_for(c_name) {
@@ -308,6 +310,16 @@ export class Fighter {
 			Fighter.tweak(m, "kick", "air_side", { startup: 7, active: 6, recovery: 14, dmg: 14, stun: 21, reach: 280.0, hy: -152.0, hh: 152.0, push: 13.0 });
 			Fighter.tweak(m, "kick", "air_up", { startup: 7, active: 6, recovery: 15, dmg: 15, stun: 22, reach: 270.0, hy: -250.0, hh: 172.0, push: 14.0 });
 			Fighter.tweak(m, "kick", "air_down", { startup: 7, active: 6, recovery: 14, dmg: 13, stun: 20, reach: 280.0, hy: -60.0, hh: 132.0, push: 11.0 });
+
+			// Tamaño reducido a 2/3: se escalan solo las cajas de golpe (alcance y posición),
+			// no el daño, el empuje, los frames ni la velocidad.
+			for (const kind of ["punch", "kick"]) {
+				for (const mv of Object.values(m[kind])) {
+					mv.reach *= Fighter.YOSE_SCALE;
+					mv.hy *= Fighter.YOSE_SCALE;
+					mv.hh *= Fighter.YOSE_SCALE;
+				}
+			}
 		}
 		return m;
 	}
@@ -635,6 +647,11 @@ export class Fighter {
 		return this.char_name.toUpperCase() === "YOSERYAGO";
 	}
 
+	// Factor de tamaño del cuerpo (1.0 para todos salvo YOSERYAGO).
+	body_scale() {
+		return this.is_yoseryago() ? Fighter.YOSE_SCALE : 1.0;
+	}
+
 	_start_madeline_dash(grounded) {
 		this.dash_charges = Math.max(0, this.dash_charges - 1);
 		let dx = (this.inp.right ? 1 : 0) - (this.inp.left ? 1 : 0);
@@ -736,13 +753,14 @@ export class Fighter {
 			}
 			return new Rect2(this.x - 14.0, this.y - 56.0, 28.0, 56.0);
 		}
+		const k = this.body_scale();
 		if (this.crouching()) {
 			if (this.char_name.toUpperCase() === "ALBA") {
 				return new Rect2(this.x - 16.0, this.y - 32.0, 32.0, 32.0);
 			}
-			return new Rect2(this.x - 18.0, this.y - 55.0, 36.0, 55.0);
+			return new Rect2(this.x - 18.0 * k, this.y - 55.0 * k, 36.0 * k, 55.0 * k);
 		}
-		return new Rect2(this.x - 18.0, this.y - 110.0, 36.0, 110.0);
+		return new Rect2(this.x - 18.0 * k, this.y - 110.0 * k, 36.0 * k, 110.0 * k);
 	}
 
 	atk_rect() {

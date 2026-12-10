@@ -5,8 +5,8 @@ import {
 	isTouchDevice, isValidIntString, lerp, randfRange, resPath,
 } from "./core.js";
 import { DiscordRPC } from "./discord_rpc.js";
-import { Duel3D } from "./duel3d.js?v=0.9.6";
-import { Fighter } from "./fighter.js?v=0.9.6";
+import { Duel3D } from "./duel3d.js?v=0.9.9";
+import { Fighter } from "./fighter.js?v=0.9.9";
 import {
 	ACTION_ORDER, DEFAULT_P1_KEYS, DEFAULT_P1_PAD, DEFAULT_P2_KEYS, DEFAULT_P2_PAD,
 	InputManager, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y,
@@ -17,13 +17,13 @@ import {
 	setMouseButton, setPhysicalKey,
 } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { NetworkUI } from "./network_ui.js?v=0.9.6";
-import { Renderer2D } from "./renderer2d.js?v=0.9.6";
+import { NetworkUI } from "./network_ui.js?v=0.9.9";
+import { Renderer2D } from "./renderer2d.js?v=0.9.9";
 import { StageData } from "./stage_data.js";
 import { stagePoint } from "./stage_point.js";
-import { TouchControls } from "./touch_controls.js?v=0.9.6";
-import { TypingKeyboard } from "./typing_keyboard.js?v=0.9.6";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.9.6";
+import { TouchControls } from "./touch_controls.js?v=0.9.9";
+import { TypingKeyboard } from "./typing_keyboard.js?v=0.9.9";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.9.9";
 
 const W = 1152.0;
 const H = 648.0;
@@ -805,7 +805,7 @@ class SuperCangrejosApp {
 		const player = this._yose_keyboard_player();
 		this._yose_pulse = { player, kind: kind === "yoser" ? "kick" : "punch", ticks: 2 };
 		// Sonido de onda expansiva (las ondas de datos de Futaba).
-		this._play_sfx(["hadouken"]);
+		this._play_sfx(["yoseryago_boom"]);
 	}
 
 	_apply_yose_pulse(f, player) {
@@ -1948,7 +1948,8 @@ class SuperCangrejosApp {
 		if (this.p1.state === Fighter.St.ULTIMATE || this.p2.state === Fighter.St.ULTIMATE) return;
 		if (Math.abs(this.p1.y - this.p2.y) > 80.0) return;
 		const dx = this.p2.x - this.p1.x;
-		const overlap = Fighter.BODY_W - Math.abs(dx);
+		const body_w = Fighter.BODY_W * (this.p1.body_scale() + this.p2.body_scale()) * 0.5;
+		const overlap = body_w - Math.abs(dx);
 		if (overlap > 0.0) {
 			const s = dx >= 0.0 ? 1.0 : -1.0;
 			this.p1.x -= s * overlap * 0.5;
