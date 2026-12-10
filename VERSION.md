@@ -1,6 +1,6 @@
 # Super Cangrejos Bros WEB — Control de versiones
 
-Versión actual: **0.9.4** — Alpha 0.9.4
+Versión actual: **0.9.6** — Alpha 0.9.6
 Última actualización: 2026-12-10
 
 La fuente de verdad para el código es `src/version.js` (`APP_VERSION`, `APP_VERSION_LABEL`, `APP_BUILD`).
@@ -25,6 +25,12 @@ La etiqueta visible en el menú principal usa `APP_VERSION_LABEL`.
 6. No borres entradas antiguas del historial.
 
 ## Historial
+
+### 0.9.6 — 2026-12-10
+- Ajusta el alcance de las ondas de Futaba: YAGO corta y YOSER expansiva
+
+### 0.9.5 — 2026-12-10
+- YOSERYAGO ahora es Futaba (Persona 5) y sus ataques son ondas expansivas
 
 ### 0.9.4 — 2026-12-10
 - Online: el jugador que se une ya apunta y dispara con ratón, mando o táctil en el duelo 3D de PUJU

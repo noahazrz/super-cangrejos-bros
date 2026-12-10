@@ -285,23 +285,29 @@ export class Fighter {
 			Fighter.tweak(m, "kick", "crouch", { startup: 7, active: 5, recovery: 14, dmg: 10, stun: 18, reach: 88.0, hy: -30.0, hh: 32.0, push: 9.0, knockdown: true });
 			Fighter.tweak(m, "kick", "down", { startup: 7, active: 5, recovery: 14, dmg: 10, stun: 18, reach: 88.0, hy: -30.0, hh: 32.0, push: 9.0, knockdown: true });
 		} else if (key === "YOSERYAGO") {
-			// YAGO = golpe básico (puño). YOSER = patada especial, más lenta y fuerte.
-			Fighter.tweak(m, "punch", "stand", { startup: 4, active: 3, recovery: 8, dmg: 6, stun: 13, reach: 64.0, push: 6.0 });
-			Fighter.tweak(m, "punch", "side", { startup: 4, active: 3, recovery: 8, dmg: 6, stun: 13, reach: 64.0, push: 6.0 });
-			Fighter.tweak(m, "punch", "up", { startup: 4, active: 4, recovery: 9, dmg: 9, stun: 15, reach: 52.0, hy: -132.0, hh: 58.0, push: 8.5 });
-			Fighter.tweak(m, "punch", "crouch", { startup: 4, active: 3, recovery: 7, dmg: 7, reach: 54.0, push: 5.5 });
-			Fighter.tweak(m, "punch", "down", { startup: 4, active: 3, recovery: 7, dmg: 7, reach: 54.0, push: 5.5 });
+			// Futaba pelea con ondas de datos: YAGO es una onda corta y rápida,
+			// YOSER una onda expansiva lenta que golpea alrededor suyo.
+			const yago = { startup: 3, active: 4, recovery: 7, dmg: 7, stun: 14, reach: 220.0, hy: -142.0, hh: 132.0, push: 7.5 };
+			Fighter.tweak(m, "punch", "stand", { ...yago });
+			Fighter.tweak(m, "punch", "side", { ...yago });
+			Fighter.tweak(m, "punch", "up", { startup: 4, active: 4, recovery: 8, dmg: 9, stun: 15, reach: 200.0, hy: -240.0, hh: 150.0, push: 9.0 });
+			Fighter.tweak(m, "punch", "crouch", { startup: 3, active: 4, recovery: 7, dmg: 7, stun: 13, reach: 200.0, hy: -84.0, hh: 80.0, push: 6.5 });
+			Fighter.tweak(m, "punch", "down", { startup: 3, active: 4, recovery: 7, dmg: 7, stun: 13, reach: 200.0, hy: -84.0, hh: 80.0, push: 6.5 });
+			Fighter.tweak(m, "punch", "air", { startup: 3, active: 5, recovery: 8, dmg: 8, stun: 14, reach: 200.0, hy: -122.0, hh: 122.0, push: 7.5 });
+			Fighter.tweak(m, "punch", "air_side", { startup: 3, active: 5, recovery: 8, dmg: 8, stun: 14, reach: 200.0, hy: -122.0, hh: 122.0, push: 7.5 });
+			Fighter.tweak(m, "punch", "air_up", { startup: 4, active: 5, recovery: 8, dmg: 10, stun: 16, reach: 190.0, hy: -244.0, hh: 152.0, push: 9.5 });
+			Fighter.tweak(m, "punch", "air_down", { startup: 3, active: 5, recovery: 8, dmg: 8, stun: 14, reach: 200.0, hy: -72.0, hh: 92.0, push: 7.0 });
 
-			const patada = { startup: 8, active: 5, recovery: 14, dmg: 16, stun: 22, reach: 108.0, hy: -64.0, hh: 36.0, push: 13.0, knockdown: true };
-			Fighter.tweak(m, "kick", "stand", { ...patada });
-			Fighter.tweak(m, "kick", "side", { ...patada });
-			Fighter.tweak(m, "kick", "up", { startup: 7, active: 5, recovery: 15, dmg: 14, stun: 21, reach: 78.0, hy: -158.0, hh: 86.0, push: 12.0 });
-			Fighter.tweak(m, "kick", "crouch", { startup: 8, active: 5, recovery: 15, dmg: 12, stun: 20, reach: 118.0, hy: -28.0, hh: 30.0, push: 10.0, knockdown: true });
-			Fighter.tweak(m, "kick", "down", { startup: 8, active: 5, recovery: 15, dmg: 12, stun: 20, reach: 118.0, hy: -28.0, hh: 30.0, push: 10.0, knockdown: true });
-			Fighter.tweak(m, "kick", "air", { startup: 6, active: 7, recovery: 12, dmg: 13, stun: 20, reach: 100.0, hy: -58.0, hh: 70.0, push: 10.5 });
-			Fighter.tweak(m, "kick", "air_side", { startup: 6, active: 7, recovery: 12, dmg: 13, stun: 20, reach: 100.0, hy: -58.0, hh: 70.0, push: 10.5 });
-			Fighter.tweak(m, "kick", "air_up", { startup: 6, active: 6, recovery: 13, dmg: 14, stun: 21, reach: 74.0, hy: -152.0, hh: 88.0, push: 12.0 });
-			Fighter.tweak(m, "kick", "air_down", { startup: 6, active: 7, recovery: 13, dmg: 14, stun: 21, reach: 76.0, hy: -18.0, hh: 72.0, push: 10.0, air_vy: 7.0 });
+			const yoser = { startup: 9, active: 5, recovery: 16, dmg: 17, stun: 23, reach: 300.0, hy: -165.0, hh: 162.0, push: 16.0, knockdown: true };
+			Fighter.tweak(m, "kick", "stand", { ...yoser });
+			Fighter.tweak(m, "kick", "side", { ...yoser });
+			Fighter.tweak(m, "kick", "up", { startup: 8, active: 5, recovery: 17, dmg: 15, stun: 22, reach: 280.0, hy: -255.0, hh: 175.0, push: 14.0, knockdown: true });
+			Fighter.tweak(m, "kick", "crouch", { startup: 9, active: 5, recovery: 16, dmg: 14, stun: 21, reach: 300.0, hy: -90.0, hh: 90.0, push: 12.5, knockdown: true });
+			Fighter.tweak(m, "kick", "down", { startup: 9, active: 5, recovery: 16, dmg: 14, stun: 21, reach: 300.0, hy: -90.0, hh: 90.0, push: 12.5, knockdown: true });
+			Fighter.tweak(m, "kick", "air", { startup: 7, active: 6, recovery: 14, dmg: 14, stun: 21, reach: 280.0, hy: -152.0, hh: 152.0, push: 13.0 });
+			Fighter.tweak(m, "kick", "air_side", { startup: 7, active: 6, recovery: 14, dmg: 14, stun: 21, reach: 280.0, hy: -152.0, hh: 152.0, push: 13.0 });
+			Fighter.tweak(m, "kick", "air_up", { startup: 7, active: 6, recovery: 15, dmg: 15, stun: 22, reach: 270.0, hy: -250.0, hh: 172.0, push: 14.0 });
+			Fighter.tweak(m, "kick", "air_down", { startup: 7, active: 6, recovery: 14, dmg: 13, stun: 20, reach: 280.0, hy: -60.0, hh: 132.0, push: 11.0 });
 		}
 		return m;
 	}
@@ -361,8 +367,8 @@ export class Fighter {
 				desc = "Aguijón de largo alcance. Ataca hacia ABAJO en el aire para hacer POGO y rebotar sobre el rival. ¡Encadena pogos!";
 				break;
 			case "YOSERYAGO":
-				role = "TECLADISTA / GOLPE SECRETO";
-				desc = "Pulsa ATACAR (móvil) o Y/U/Enter (PC) para abrir el teclado: escribe YAGO para el golpe básico y YOSER para la patada especial.";
+				role = "HACKER / ONDAS DE DATOS";
+				desc = "YAGO lanza una onda corta rapidísima y YOSER una onda expansiva que golpea a su alrededor. Pulsa ATACAR o Y/U/Enter para abrir el teclado.";
 				break;
 		}
 
@@ -443,7 +449,7 @@ export class Fighter {
 			case "YOSERYAGO":
 				return {
 					...Fighter.ULT_DEFAULT,
-					title: "¡YOSER Y YAGO: PATADAS EN CASCADA!",
+					title: "¡YOSER Y YAGO: CASCADA DE DATOS!",
 					cast: 28, speed: 18.0, length: 380.0, cows: 20, cow_h: 64.0, rider: false,
 				};
 			default:
@@ -749,7 +755,8 @@ export class Fighter {
 			return new Rect2(rx, ry, w, h);
 		}
 		let rx;
-		if (this.stance === "up" || this.stance === "air_up" || this.stance === "down" || this.stance === "crouch" || this.stance === "air_down") {
+		if (this.is_yoseryago() || this.stance === "up" || this.stance === "air_up" || this.stance === "down" || this.stance === "crouch" || this.stance === "air_down") {
+			// Las ondas de Futaba salen de su cuerpo en todas direcciones.
 			rx = this.x - w * 0.5;
 		} else {
 			rx = this.facing === 1 ? this.x + 8.0 : this.x - 8.0 - w;

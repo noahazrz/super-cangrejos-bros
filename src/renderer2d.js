@@ -1,8 +1,8 @@
 import { Color, PI, Rect2, TAU, Vector2, clamp, isValidIntString, lerp } from "./core.js";
-import { Fighter } from "./fighter.js?v=0.9.4";
+import { Fighter } from "./fighter.js?v=0.9.6";
 import { InputManager } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.9.4";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.9.6";
 
 const FONT_FAMILY = '"Segoe UI", system-ui, -apple-system, sans-serif';
 
@@ -1137,7 +1137,7 @@ export class Renderer2D {
 		} else if (a.p1.is_madeline() && !a.round_over) {
 			this._stext("MADELINE · PATADA: DASH 8-DIR  |  PATADA + SALTO: WAVEDASH", 84, 14, Color.fromHex("38bdf8", 0.9));
 		} else if (a.p1.is_yoseryago() && !a.round_over) {
-			this._stext("YOSERYAGO · Y/U/ENTER O BOTÓN ATACAR ABRE EL TECLADO  |  YAGO = GOLPE  |  YOSER = PATADA", 84, 14, Color.fromHex("ff8a5c", 0.95));
+			this._stext("YOSERYAGO · Y/U/ENTER O BOTÓN ATACAR ABRE EL TECLADO  |  YAGO = ONDA CORTA  |  YOSER = ONDA EXPANSIVA", 84, 14, Color.fromHex("ff8a5c", 0.95));
 		}
 
 		if (a.intro > 0) {
@@ -1423,6 +1423,50 @@ export class Renderer2D {
 		return out;
 	}
 
+	// Onda expansiva de YOSERYAGO (Futaba): anillos de datos que salen de su cuerpo.
+	_draw_yose_shockwave(f, fx, fy) {
+		if (!f.is_yoseryago() || !f.is_attack_state()) return;
+		const dt = f.data();
+		const startup = Math.max(dt.startup | 0, 1);
+		const active = Math.max(dt.active | 0, 1);
+		const recovery = Math.max(dt.recovery | 0, 1);
+		if (f.frame > startup + active + recovery * 0.6) return;
+
+		const big = f.attack_kind() === "kick";
+		const up = f.stance === "up" || f.stance === "air_up";
+		const down = f.stance === "down" || f.stance === "crouch" || f.stance === "air_down";
+		let t;
+		if (f.frame <= startup) {
+			t = 0.28 * (f.frame / startup);
+		} else if (f.frame <= startup + active) {
+			t = 0.28 + 0.72 * ((f.frame - startup) / active);
+		} else {
+			t = Math.max(0.0, 1.0 - (f.frame - startup - active) / (recovery * 0.6));
+		}
+
+		const max_r = Number(dt.reach ?? 200.0) * 0.5 * (big ? 1.0 : 0.85);
+		const cx = fx;
+		const cy = up ? fy - 96.0 : (down ? fy - 26.0 : fy - 58.0);
+		const r = 16.0 + t * max_r;
+		const fade = clamp(t, 0.0, 1.0);
+		const col_a = Color.fromHex("3dff9e", 0.85 * fade);
+		const col_b = Color.fromHex("ffa85c", 0.7 * fade);
+
+		this._drawCircle(new Vector2(cx, cy), r * 0.78, Color.fromHex("3dff9e", 0.10 * fade));
+		this._drawArc(new Vector2(cx, cy), r, 0.0, TAU, col_a, big ? 5.0 : 3.5);
+		this._drawArc(new Vector2(cx, cy), r * 0.76, 0.0, TAU, col_b, 2.5);
+		if (big) {
+			this._drawArc(new Vector2(cx, cy), r * 0.54, 0.0, TAU, Color.fromHex("3dff9e", 0.45 * fade), 2.0);
+		}
+		const marks = big ? 6 : 4;
+		for (let i = 0; i < marks; i++) {
+			const ang = (i / marks) * TAU + t * 2.4;
+			const px = cx + Math.cos(ang) * r;
+			const py = cy + Math.sin(ang) * r * 0.78;
+			this._drawCircle(new Vector2(px, py), big ? 3.2 : 2.4, i % 2 === 0 ? col_a : col_b);
+		}
+	}
+
 	_draw_fighter(f) {
 		if (f.state === Fighter.St.ULTIMATE) return;
 		let c = f.color;
@@ -1431,7 +1475,7 @@ export class Renderer2D {
 		const d = f.facing;
 		const fall = f.fall_amount();
 		const is_madeline = f.is_madeline();
-		const label_y = is_madeline ? (fy - 76.0 + fall * 45.0) : (f.is_yoseryago() ? (fy - 155.0 + fall * 85.0) : (fy - 130.0 + fall * 85.0));
+		const label_y = is_madeline ? (fy - 76.0 + fall * 45.0) : (fy - 130.0 + fall * 85.0);
 		const now = this._nowMs();
 
 		if (f.on_ground) {
@@ -1544,7 +1588,7 @@ export class Renderer2D {
 		}
 
 		if (tex) {
-			const baseH = is_madeline ? 60.0 : (is_yose ? 222.0 : 120.0);
+			const baseH = is_madeline ? 60.0 : (is_yose ? 160.0 : 120.0);
 			let h = baseH;
 			if (f.char_name.toUpperCase() === "ALBA" && f.crouching()) {
 				h = 60.0;
@@ -1588,7 +1632,7 @@ export class Renderer2D {
 				}
 			}
 
-			let origin = new Vector2(fx + offset_x, fy + (is_yose ? h * (32.0 / 512.0) : 0.0));
+			let origin = new Vector2(fx + offset_x, fy);
 			let rect = new Rect2(-w * 0.5, -h, w, h);
 			if (procedural && fall > 0.0) {
 				origin = new Vector2(fx, fy - lerp(h * 0.5, w * 0.5, fall));
@@ -1609,6 +1653,7 @@ export class Renderer2D {
 			const mod_color = is_hit ? new Color(1.0, 0.35, 0.35, 1.0) : Color.WHITE;
 			this._drawTextureRect(tex, rect, mod_color, is_madeline);
 			this._resetTransform();
+			this._draw_yose_shockwave(f, fx, fy);
 
 			this._text(f.label, label_y, 16, c, fx - 30, 60);
 			return;

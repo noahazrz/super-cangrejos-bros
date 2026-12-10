@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Genera los sprites PNG de YOSERYAGO (cangrejo luchador).
+"""Genera los sprites PNG de YOSERYAGO (Futaba Sakura, estilo chibi).
 
 Los sprites se dibujan a 1024x1024 y se reducen a 512x512 con antialiasing.
+El retrato recorta el busto para que se vea grande en la selección y el duelo.
 Ejecutar desde la raíz del proyecto:
     python3 tools/generate_yoseryago_sprites.py
 """
@@ -17,17 +18,27 @@ OUT = ROOT / "sprites" / "yoseryago"
 
 SS = 2  # supersampling extra (1024 -> 512)
 SIZE = 512 * SS
-GROUND = 470
-CX = 238
+GROUND = 505
+CX = 256
 
-DARK = (93, 20, 9, 255)
-SHELL = (255, 90, 54, 255)
-SHELL_DARK = (217, 59, 32, 255)
-SHELL_LIGHT = (255, 138, 92, 255)
-BELLY = (255, 209, 102, 255)
-WHITE = (255, 248, 236, 255)
-BLACK = (26, 16, 32, 255)
-CHEEK = (255, 150, 140, 255)
+HAIR = (255, 138, 58, 255)
+HAIR_DARK = (206, 88, 22, 255)
+HAIR_LIGHT = (255, 190, 122, 255)
+SKIN = (255, 220, 191, 255)
+SKIN_SHADE = (238, 180, 148, 255)
+JACKET = (35, 33, 47, 255)
+JACKET_LIGHT = (62, 58, 82, 255)
+NEON = (64, 255, 158, 255)
+NEON_DARK = (24, 150, 94, 255)
+PANTS = (28, 27, 39, 255)
+BOOT = (23, 21, 31, 255)
+BLACK = (20, 17, 27, 255)
+GLASS = (24, 22, 34, 255)
+LENS = (150, 255, 215, 255)
+WHITE = (252, 252, 255, 255)
+IRIS = (66, 224, 150, 255)
+MOUTH = (120, 42, 54, 255)
+BLUSH = (255, 150, 148, 160)
 
 
 def sc(v: float) -> int:
@@ -38,223 +49,396 @@ def pt(x: float, y: float) -> tuple[int, int]:
     return sc(x), sc(y)
 
 
-def limb(d: ImageDraw.ImageDraw, a, b, width, color=SHELL_DARK, outline=DARK):
-    d.line([pt(*a), pt(*b)], fill=outline, width=sc(width + 6), joint="curve")
-    d.line([pt(*a), pt(*b)], fill=color, width=sc(width), joint="curve")
+def pts(points) -> list[tuple[int, int]]:
+    return [pt(x, y) for (x, y) in points]
 
 
-def polyline(d: ImageDraw.ImageDraw, pts, width, color=SHELL_DARK, outline=DARK):
-    p = [pt(*q) for q in pts]
-    d.line(p, fill=outline, width=sc(width + 6), joint="curve")
-    d.line(p, fill=color, width=sc(width), joint="curve")
+def poly(d: ImageDraw.ImageDraw, points, fill, outline=BLACK, width=4):
+    d.polygon(pts(points), fill=fill, outline=outline, width=sc(width))
 
 
-def ellipse(d: ImageDraw.ImageDraw, cx, cy, rx, ry, fill, outline=DARK, width=0):
+def ellipse(d: ImageDraw.ImageDraw, cx, cy, rx, ry, fill, outline=None, width=0):
     box = [pt(cx - rx, cy - ry), pt(cx + rx, cy + ry)]
     d.ellipse(box, fill=fill, outline=outline if width else None, width=sc(width))
 
 
-def claw(d: ImageDraw.ImageDraw, shoulder, wrist, direction: float, openness: float, scale: float = 1.0):
-    """Dibuja un brazo con pinza. direction/opennes en radianes."""
-    limb(d, shoulder, wrist, 20 * scale)
-    ellipse(d, wrist[0], wrist[1], 22 * scale, 22 * scale, SHELL, DARK, 6)
-    spread = 0.18 + openness * 0.42
-    for sign, length in ((-1, 58), (1, 50)):
-        ang = direction + sign * spread
-        base = (wrist[0] + math.cos(ang) * 8 * scale, wrist[1] + math.sin(ang) * 8 * scale)
-        tip = (wrist[0] + math.cos(ang) * length * scale, wrist[1] + math.sin(ang) * length * scale)
-        perp = (math.cos(ang + math.pi / 2), math.sin(ang + math.pi / 2))
-        w = 15 * scale
-        p1 = (base[0] + perp[0] * w, base[1] + perp[1] * w)
-        p2 = (base[0] - perp[0] * w, base[1] - perp[1] * w)
-        p3 = (tip[0] - perp[0] * 2 * scale, tip[1] - perp[1] * 2 * scale)
-        d.polygon([pt(*p1), pt(*p2), pt(*p3)], fill=SHELL, outline=DARK, width=sc(5))
-    # highlight
-    d.line([pt(wrist[0] - 6 * scale, wrist[1] - 12 * scale), pt(wrist[0] + 8 * scale, wrist[1] - 6 * scale)],
-           fill=(255, 170, 130, 210), width=sc(3))
+def limb(d: ImageDraw.ImageDraw, a, b, width, color, outline=BLACK):
+    d.line([pt(*a), pt(*b)], fill=outline, width=sc(width + 5), joint="curve")
+    d.line([pt(*a), pt(*b)], fill=color, width=sc(width), joint="curve")
 
 
-def leg(d: ImageDraw.ImageDraw, start, knee, foot, width=15):
-    polyline(d, [start, knee, foot], width)
-    d.ellipse([pt(foot[0] - 8, foot[1] - 7), pt(foot[0] + 8, foot[1] + 7)], fill=SHELL_DARK, outline=DARK, width=sc(4))
+def polyline(d: ImageDraw.ImageDraw, points, width, color, outline=BLACK):
+    d.line(pts(points), fill=outline, width=sc(width + 5), joint="curve")
+    d.line(pts(points), fill=color, width=sc(width), joint="curve")
 
 
-def eye(d: ImageDraw.ImageDraw, cx, cy, r, mood="normal", tilt=0.0):
-    # tallo
-    d.line([pt(cx, cy + r * 1.7), pt(cx, cy + 3)], fill=DARK, width=sc(8))
-    ellipse(d, cx, cy, r, r, WHITE, DARK, 5)
-    if mood == "hurt":
-        d.line([pt(cx - r * 0.55, cy - r * 0.55), pt(cx + r * 0.55, cy + r * 0.55)], fill=DARK, width=sc(6))
-        d.line([pt(cx + r * 0.55, cy - r * 0.55), pt(cx - r * 0.55, cy + r * 0.55)], fill=DARK, width=sc(6))
-    else:
-        px = cx + math.sin(tilt) * r * 0.35
-        py = cy + math.cos(tilt) * r * 0.18
-        ellipse(d, px, py, r * 0.44, r * 0.5, BLACK)
-        d.ellipse([pt(px - r * 0.24, py - r * 0.34), pt(px + r * 0.02, py - r * 0.08)], fill=WHITE)
+def rounded(d: ImageDraw.ImageDraw, x0, y0, x1, y1, r, fill, outline=None, width=0):
+    d.rounded_rectangle([pt(x0, y0), pt(x1, y1)], radius=sc(r), fill=fill,
+                        outline=outline if width else None, width=sc(width))
 
 
-def draw_crab(pose: str) -> Image.Image:
-    img = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
+def default_rig():
+    return {
+        "head_dx": 0.0,
+        "head_dy": 0.0,
+        "bob": 0.0,
+        "lean": 0.0,
+        "hair_sway": 0.0,
+        "hair_up": 0.0,
+        "arm_r": {"elbow": (CX + 64, 320), "hand": (CX + 70, 368)},
+        "arm_l": {"elbow": (CX - 64, 320), "hand": (CX - 70, 368)},
+        "leg_r": {"knee": (CX + 30, 432), "foot": (CX + 36, GROUND)},
+        "leg_l": {"knee": (CX - 30, 432), "foot": (CX - 36, GROUND)},
+        "expr": "smile",
+        "holo": False,
+        "strain": 0.0,
+    }
 
-    body_dy = 0
-    body_dx = 0
-    body_squash = 1.0
-    lean = 0.0
-    claw_r = {"shoulder": (CX + 98, 296), "wrist": (CX + 150, 252), "dir": 0.35, "open": 0.35, "scale": 1.0}
-    claw_l = {"shoulder": (CX - 98, 296), "wrist": (CX - 150, 252), "dir": math.pi - 0.35, "open": 0.35, "scale": 1.0}
-    leg_r = [[(CX + 98, 320), (CX + 160, 388), (CX + 172, GROUND)],
-             [(CX + 104, 350), (CX + 176, 402), (CX + 190, GROUND)],
-             [(CX + 96, 380), (CX + 156, 428), (CX + 164, GROUND)]]
-    leg_l = [[(CX - 98, 320), (CX - 160, 388), (CX - 172, GROUND)],
-             [(CX - 104, 350), (CX - 176, 402), (CX - 190, GROUND)],
-             [(CX - 96, 380), (CX - 156, 428), (CX - 164, GROUND)]]
-    mood = "normal"
-    eye_tilt = 0.15
 
+def rig_for(pose: str) -> dict:
+    r = default_rig()
     if pose == "walking_1":
-        leg_r[0][2] = (CX + 196, GROUND - 18)
-        leg_l[0][2] = (CX - 150, GROUND)
-        leg_r[1][2] = (CX + 186, GROUND)
-        leg_l[1][2] = (CX - 198, GROUND - 16)
-        body_dy = -4
-        claw_r["wrist"] = (CX + 154, 246)
-        claw_l["wrist"] = (CX - 154, 250)
+        r["leg_r"] = {"knee": (CX + 46, 428), "foot": (CX + 70, GROUND - 2)}
+        r["leg_l"] = {"knee": (CX - 34, 436), "foot": (CX - 58, GROUND - 10)}
+        r["arm_r"] = {"elbow": (CX + 70, 316), "hand": (CX + 54, 362)}
+        r["arm_l"] = {"elbow": (CX - 58, 322), "hand": (CX - 78, 366)}
+        r["bob"] = 3.0
+        r["hair_sway"] = 7.0
     elif pose == "walking_2":
-        leg_r[0][2] = (CX + 150, GROUND)
-        leg_l[0][2] = (CX - 196, GROUND - 16)
-        leg_r[1][2] = (CX + 200, GROUND - 18)
-        leg_l[1][2] = (CX - 150, GROUND)
-        body_dy = -2
-        claw_r["wrist"] = (CX + 148, 254)
-        claw_l["wrist"] = (CX - 152, 244)
+        r["leg_r"] = {"knee": (CX + 34, 436), "foot": (CX + 58, GROUND - 10)}
+        r["leg_l"] = {"knee": (CX - 46, 428), "foot": (CX - 70, GROUND - 2)}
+        r["arm_r"] = {"elbow": (CX + 58, 322), "hand": (CX + 78, 366)}
+        r["arm_l"] = {"elbow": (CX - 70, 316), "hand": (CX - 54, 362)}
+        r["bob"] = 3.0
+        r["hair_sway"] = -7.0
     elif pose == "jump":
-        body_dy = -28
-        leg_r = [[(CX + 92, 330), (CX + 150, 388), (CX + 138, 412)],
-                 [(CX + 100, 356), (CX + 164, 398), (CX + 150, 420)],
-                 [(CX + 88, 382), (CX + 142, 418), (CX + 128, 436)]]
-        leg_l = [[(CX - 92, 330), (CX - 150, 388), (CX - 138, 412)],
-                 [(CX - 100, 356), (CX - 164, 398), (CX - 150, 420)],
-                 [(CX - 88, 382), (CX - 142, 418), (CX - 128, 436)]]
-        claw_r["wrist"] = (CX + 140, 210)
-        claw_l["wrist"] = (CX - 140, 210)
-        claw_r["open"] = 0.5
-        claw_l["open"] = 0.5
+        r["head_dy"] = -6.0
+        r["leg_r"] = {"knee": (CX + 44, 412), "foot": (CX + 20, 448)}
+        r["leg_l"] = {"knee": (CX - 44, 412), "foot": (CX - 20, 448)}
+        r["arm_r"] = {"elbow": (CX + 80, 300), "hand": (CX + 98, 252)}
+        r["arm_l"] = {"elbow": (CX - 80, 300), "hand": (CX - 98, 252)}
+        r["hair_sway"] = 4.0
+        r["hair_up"] = 10.0
+        r["expr"] = "grin"
     elif pose == "crouch":
-        body_dy = 38
-        body_squash = 0.78
-        leg_r = [[(CX + 88, 360), (CX + 158, 424), (CX + 176, GROUND)],
-                 [(CX + 96, 386), (CX + 172, 430), (CX + 190, GROUND)],
-                 [(CX + 84, 402), (CX + 146, 438), (CX + 154, GROUND)]]
-        leg_l = [[(CX - 88, 360), (CX - 158, 424), (CX - 176, GROUND)],
-                 [(CX - 96, 386), (CX - 172, 430), (CX - 190, GROUND)],
-                 [(CX - 84, 402), (CX - 146, 438), (CX - 154, GROUND)]]
-        claw_r["wrist"] = (CX + 142, 314)
-        claw_l["wrist"] = (CX - 142, 314)
+        r["head_dy"] = 40.0
+        r["bob"] = 34.0
+        r["lean"] = 4.0
+        r["leg_r"] = {"knee": (CX + 56, 454), "foot": (CX + 72, GROUND)}
+        r["leg_l"] = {"knee": (CX - 56, 454), "foot": (CX - 72, GROUND)}
+        r["arm_r"] = {"elbow": (CX + 58, 380), "hand": (CX + 30, 408)}
+        r["arm_l"] = {"elbow": (CX - 58, 380), "hand": (CX - 30, 408)}
+        r["hair_sway"] = 5.0
     elif pose == "punch":
-        body_dx = 14
-        lean = 0.08
-        claw_r = {"shoulder": (CX + 98, 292), "wrist": (CX + 194, 292), "dir": 0.0, "open": 0.05, "scale": 1.12}
-        claw_l["wrist"] = (CX - 146, 238)
-        leg_r[0][2] = (CX + 190, GROUND - 6)
-        leg_l[0][2] = (CX - 180, GROUND)
-        eye_tilt = 0.35
+        # YAGO: onda corta. Mano derecha extendida, la izquierda teclea.
+        r["lean"] = 5.0
+        r["head_dx"] = 3.0
+        r["arm_r"] = {"elbow": (CX + 102, 300), "hand": (CX + 150, 304)}
+        r["arm_l"] = {"elbow": (CX - 40, 330), "hand": (CX - 10, 348)}
+        r["leg_r"] = {"knee": (CX + 52, 428), "foot": (CX + 70, GROUND)}
+        r["leg_l"] = {"knee": (CX - 34, 436), "foot": (CX - 64, GROUND)}
+        r["hair_sway"] = -8.0
+        r["expr"] = "grin"
+        r["holo"] = True
     elif pose == "punch_up":
-        body_dx = 6
-        claw_r = {"shoulder": (CX + 96, 276), "wrist": (CX + 182, 174), "dir": -1.15, "open": 0.1, "scale": 1.08}
-        claw_l["wrist"] = (CX - 150, 260)
-        body_dy = -8
-        eye_tilt = 0.1
+        r["head_dy"] = -6.0
+        r["arm_r"] = {"elbow": (CX + 70, 256), "hand": (CX + 86, 172)}
+        r["arm_l"] = {"elbow": (CX - 70, 256), "hand": (CX - 76, 160)}
+        r["leg_r"] = {"knee": (CX + 40, 428), "foot": (CX + 52, GROUND)}
+        r["leg_l"] = {"knee": (CX - 40, 428), "foot": (CX - 52, GROUND)}
+        r["hair_up"] = 8.0
+        r["expr"] = "grin"
+        r["holo"] = True
     elif pose == "punch_down":
-        body_dx = 6
-        body_dy = 12
-        claw_r = {"shoulder": (CX + 96, 318), "wrist": (CX + 196, 414), "dir": 1.0, "open": 0.1, "scale": 1.08}
-        claw_l["wrist"] = (CX - 150, 300)
-        leg_r[0][2] = (CX + 184, GROUND)
-        leg_l[0][2] = (CX - 184, GROUND)
-        eye_tilt = 0.5
+        r["bob"] = 12.0
+        r["head_dy"] = 6.0
+        r["lean"] = 6.0
+        r["arm_r"] = {"elbow": (CX + 80, 340), "hand": (CX + 120, 414)}
+        r["arm_l"] = {"elbow": (CX - 44, 348), "hand": (CX - 6, 406)}
+        r["leg_r"] = {"knee": (CX + 48, 440), "foot": (CX + 78, GROUND)}
+        r["leg_l"] = {"knee": (CX - 40, 440), "foot": (CX - 66, GROUND)}
+        r["expr"] = "grin"
+        r["holo"] = True
     elif pose == "kick":
-        body_dx = -6
-        lean = -0.06
-        leg_r[0] = [(CX + 90, 330), (CX + 214, 330), (CX + 250, 350)]
-        leg_r[1][2] = (CX + 178, GROUND)
-        leg_l[0][2] = (CX - 178, GROUND)
-        leg_l[1][2] = (CX - 184, GROUND - 4)
-        claw_r["wrist"] = (CX + 142, 230)
-        claw_l["wrist"] = (CX - 156, 270)
-        eye_tilt = 0.45
+        # YOSER: onda expansiva. Las dos manos empujan hacia delante.
+        r["lean"] = 8.0
+        r["head_dx"] = 4.0
+        r["arm_r"] = {"elbow": (CX + 96, 294), "hand": (CX + 156, 300)}
+        r["arm_l"] = {"elbow": (CX - 24, 318), "hand": (CX + 118, 330)}
+        r["leg_r"] = {"knee": (CX + 58, 428), "foot": (CX + 92, GROUND)}
+        r["leg_l"] = {"knee": (CX - 44, 436), "foot": (CX - 84, GROUND)}
+        r["hair_sway"] = -14.0
+        r["expr"] = "shout"
+        r["holo"] = True
     elif pose == "kick_up":
-        body_dy = -10
-        leg_r[0] = [(CX + 88, 330), (CX + 160, 250), (CX + 188, 188)]
-        leg_r[1][2] = (CX + 176, GROUND)
-        leg_l[0][2] = (CX - 176, GROUND)
-        claw_r["wrist"] = (CX + 138, 246)
-        claw_l["wrist"] = (CX - 148, 246)
-        eye_tilt = 0.05
+        r["head_dy"] = -8.0
+        r["lean"] = -3.0
+        r["arm_r"] = {"elbow": (CX + 66, 242), "hand": (CX + 110, 154)}
+        r["arm_l"] = {"elbow": (CX - 66, 242), "hand": (CX - 104, 144)}
+        r["leg_r"] = {"knee": (CX + 44, 430), "foot": (CX + 60, GROUND)}
+        r["leg_l"] = {"knee": (CX - 44, 430), "foot": (CX - 60, GROUND)}
+        r["hair_up"] = 12.0
+        r["expr"] = "shout"
+        r["holo"] = True
     elif pose == "kick_down":
-        body_dy = 20
-        leg_r[0] = [(CX + 90, 360), (CX + 186, 412), (CX + 246, 408)]
-        leg_r[1][2] = (CX + 184, GROUND)
-        leg_l[0][2] = (CX - 184, GROUND)
-        claw_r["wrist"] = (CX + 140, 320)
-        claw_l["wrist"] = (CX - 144, 300)
-        eye_tilt = 0.55
+        r["bob"] = 24.0
+        r["head_dy"] = 12.0
+        r["lean"] = 10.0
+        r["arm_r"] = {"elbow": (CX + 84, 352), "hand": (CX + 132, 436)}
+        r["arm_l"] = {"elbow": (CX - 60, 360), "hand": (CX - 14, 444)}
+        r["leg_r"] = {"knee": (CX + 56, 448), "foot": (CX + 86, GROUND)}
+        r["leg_l"] = {"knee": (CX - 52, 448), "foot": (CX - 82, GROUND)}
+        r["expr"] = "shout"
+        r["holo"] = True
     elif pose == "hit":
-        body_dx = -22
-        body_dy = 6
-        lean = -0.16
-        mood = "hurt"
-        claw_r["wrist"] = (CX + 122, 222)
-        claw_l["wrist"] = (CX - 128, 232)
-        leg_r[0][2] = (CX + 190, GROUND - 10)
-        leg_l[0][2] = (CX - 160, GROUND)
-        eye_tilt = -0.4
+        r["head_dx"] = -14.0
+        r["head_dy"] = 2.0
+        r["lean"] = -12.0
+        r["arm_r"] = {"elbow": (CX + 86, 292), "hand": (CX + 108, 248)}
+        r["arm_l"] = {"elbow": (CX - 74, 304), "hand": (CX - 96, 266)}
+        r["leg_r"] = {"knee": (CX + 48, 434), "foot": (CX + 76, GROUND)}
+        r["leg_l"] = {"knee": (CX - 40, 440), "foot": (CX - 62, GROUND)}
+        r["hair_sway"] = 12.0
+        r["expr"] = "hurt"
+        r["strain"] = 1.0
     elif pose == "portrait":
-        body_dy = -10
-        claw_r["wrist"] = (CX + 162, 226)
-        claw_l["wrist"] = (CX - 162, 226)
-        claw_r["open"] = 0.55
-        claw_l["open"] = 0.55
-        eye_tilt = 0.15
+        r["head_dy"] = -2.0
+        r["arm_r"] = {"elbow": (CX + 74, 332), "hand": (CX + 116, 372)}
+        r["arm_l"] = {"elbow": (CX - 74, 332), "hand": (CX - 116, 372)}
+        r["expr"] = "grin"
+    return r
 
-    body_cx = CX + body_dx
-    body_cy = 306 + body_dy
 
-    # patas traseras primero
-    for chain in leg_l:
-        leg(d, chain[0], chain[1], chain[2])
-    for chain in leg_r:
-        leg(d, chain[0], chain[1], chain[2])
+def draw_back_hair(d: ImageDraw.ImageDraw, r: dict):
+    sway = r["hair_sway"]
+    lift = r["hair_up"]
+    top = 128 - lift + r["head_dy"] * 0.4
+    body = [(184 + sway * 0.4, top + 20), (328 + sway * 0.4, top + 20),
+            (352 + sway, 270), (344 + sway * 1.2, 420 - lift * 0.4),
+            (318 + sway, 452 - lift), (292 + sway * 0.6, 414 - lift),
+            (270 + sway * 0.3, 448 - lift), (256 + sway * 0.2, 404 - lift),
+            (242 + sway * 0.3, 448 - lift), (220 + sway * 0.6, 414 - lift),
+            (194 + sway, 452 - lift), (168 + sway * 1.2, 420 - lift * 0.4),
+            (160 + sway, 270)]
+    poly(d, body, HAIR, HAIR_DARK, 5)
+    # mechones interiores más claros
+    poly(d, [(212, 168), (256, 156), (300, 168), (288, 260), (256, 232), (224, 260)],
+         HAIR_DARK, None, 0)
+    d.line(pts([(176, 240), (170, 386)]), fill=HAIR_LIGHT, width=sc(7))
+    d.line(pts([(336, 240), (342, 386)]), fill=HAIR_LIGHT, width=sc(7))
 
-    # pinzas
-    claw(d, claw_l["shoulder"], claw_l["wrist"], claw_l["dir"], claw_l["open"], claw_l["scale"])
-    claw(d, claw_r["shoulder"], claw_r["wrist"], claw_r["dir"], claw_r["open"], claw_r["scale"])
 
-    # cuerpo
-    rx = 116
-    ry = 88 * body_squash
-    ellipse(d, body_cx, body_cy, rx, ry, SHELL, DARK, 9)
-    ellipse(d, body_cx - 8, body_cy - 28, 76, 40 * body_squash, SHELL_LIGHT, width=0)
-    ellipse(d, body_cx, body_cy + 38 * body_squash, 66, 36 * body_squash, BELLY, width=0)
-    # brillo del caparazón
-    d.arc([pt(body_cx - 88, body_cy - 70), pt(body_cx + 88, body_cy + 10)],
-          start=205, end=330, fill=(255, 190, 160, 230), width=sc(6))
+def draw_leg(d: ImageDraw.ImageDraw, hip, joint, back=False):
+    col = PANTS
+    limb(d, hip, joint["knee"], 17, col)
+    # bota alta
+    knee = joint["knee"]
+    foot = joint["foot"]
+    mid = (knee[0] * 0.35 + foot[0] * 0.65, knee[1] * 0.35 + foot[1] * 0.65)
+    limb(d, knee, mid, 19, BOOT)
+    limb(d, mid, foot, 19, BOOT)
+    # suela neón
+    d.line([pt(foot[0] - 14, foot[1] - 1), pt(foot[0] + 14, foot[1] - 1)],
+           fill=NEON, width=sc(6))
+    # brillo de la bota
+    d.line([pt(knee[0] - 4, knee[1] + 10), pt(mid[0] - 4, mid[1])],
+           fill=NEON_DARK, width=sc(4))
+
+
+def draw_arm(d: ImageDraw.ImageDraw, shoulder, joint, back=False):
+    elbow = joint["elbow"]
+    hand = joint["hand"]
+    col = JACKET if not back else (28, 26, 38, 255)
+    limb(d, shoulder, elbow, 15, col)
+    limb(d, elbow, hand, 13, col)
+    # puño/cuff neón
+    dx = hand[0] - elbow[0]
+    dy = hand[1] - elbow[1]
+    ln = max(math.hypot(dx, dy), 1.0)
+    ux, uy = dx / ln, dy / ln
+    cuff = (hand[0] - ux * 14, hand[1] - uy * 14)
+    d.line([pt(cuff[0], cuff[1]), pt(hand[0] - ux * 4, hand[1] - uy * 4)],
+           fill=NEON, width=sc(5))
+    ellipse(d, hand[0], hand[1], 10, 10, (255, 214, 182, 255), BLACK, 3)
+    d.line([pt(hand[0] - 5, hand[1] - 2), pt(hand[0] + 3, hand[1] - 6)],
+           fill=NEON, width=sc(3))
+
+
+def draw_torso(d: ImageDraw.ImageDraw, r: dict):
+    lean = r["lean"]
+    bob = r["bob"]
+    top = 262 + bob
+    hip = 384 + bob
+    tx = CX + lean
+    body = [(tx - 46, top), (tx + 46, top), (tx + 40, hip - 20), (tx + 30, hip),
+            (tx - 30, hip), (tx - 40, hip - 20)]
+    poly(d, body, JACKET, BLACK, 5)
+    # camiseta interior
+    poly(d, [(tx - 22, top + 4), (tx + 22, top + 4), (tx + 12, top + 52), (tx - 12, top + 52)],
+         (232, 238, 245, 255), BLACK, 3)
+    # cremallera y líneas neón
+    d.line([pt(tx, top + 8), pt(tx, hip - 8)], fill=JACKET_LIGHT, width=sc(6))
+    d.line([pt(tx - 34, top + 26), pt(tx - 24, top + 62)], fill=NEON, width=sc(5))
+    d.line([pt(tx + 34, top + 26), pt(tx + 24, top + 62)], fill=NEON, width=sc(5))
+    d.line([pt(tx - 26, top + 66), pt(tx + 26, top + 66)], fill=NEON, width=sc(4))
+    # shorts
+    poly(d, [(tx - 34, hip - 10), (tx + 34, hip - 10), (tx + 30, hip + 34), (tx + 6, hip + 30),
+             (tx, hip + 44), (tx - 6, hip + 30), (tx - 30, hip + 34)], PANTS, BLACK, 4)
+    d.line([pt(tx - 24, hip + 6), pt(tx - 22, hip + 26)], fill=NEON, width=sc(3))
+    d.line([pt(tx + 24, hip + 6), pt(tx + 22, hip + 26)], fill=NEON, width=sc(3))
+
+
+def draw_face(d: ImageDraw.ImageDraw, r: dict):
+    hx = CX + r["head_dx"]
+    hy = 186 + r["head_dy"]
+    expr = r["expr"]
+
+    # cuello
+    rounded(d, hx - 12, hy + 44, hx + 12, hy + 66, 8, SKIN, BLACK, 3)
+    # cabeza
+    ellipse(d, hx, hy, 57, 58, SKIN, BLACK, 4)
+    # orejas
+    ellipse(d, hx - 56, hy + 6, 9, 13, SKIN, BLACK, 3)
+    ellipse(d, hx + 56, hy + 6, 9, 13, SKIN, BLACK, 3)
+
+    # pelo: casquete
+    ellipse(d, hx, hy - 50, 66, 32, HAIR, HAIR_DARK, 4)
+
+    # flequillo (deja la cara y las gafas despejadas)
+    poly(d, [(hx - 64, hy - 34), (hx - 26, hy - 60), (hx - 20, hy - 8), (hx - 44, hy - 18)],
+         HAIR, HAIR_DARK, 4)
+    poly(d, [(hx - 30, hy - 62), (hx + 10, hy - 70), (hx - 2, hy - 6), (hx - 20, hy - 22)],
+         HAIR_LIGHT, HAIR_DARK, 4)
+    poly(d, [(hx + 2, hy - 70), (hx + 42, hy - 56), (hx + 26, hy - 10), (hx + 10, hy - 24)],
+         HAIR, HAIR_DARK, 4)
+    poly(d, [(hx + 34, hy - 50), (hx + 64, hy - 26), (hx + 44, hy + 2), (hx + 22, hy - 16)],
+         HAIR, HAIR_DARK, 4)
+    # ahoge
+    d.line([pt(hx + 6, hy - 78), pt(hx + 26, hy - 100), pt(hx + 48, hy - 86)],
+           fill=HAIR_DARK, width=sc(6), joint="curve")
 
     # ojos
-    eye_x = 34
-    eye_y = body_cy - 82 * body_squash + 6
-    eye(d, body_cx - eye_x + body_dx * 0.3, eye_y, 22, mood, eye_tilt)
-    eye(d, body_cx + eye_x + body_dx * 0.3, eye_y, 22, mood, eye_tilt)
-
-    # mejillas + boca
-    ellipse(d, body_cx - 46, body_cy + 16, 10, 7, CHEEK, width=0)
-    ellipse(d, body_cx + 46, body_cy + 16, 10, 7, CHEEK, width=0)
-    if mood == "hurt":
-        d.arc([pt(body_cx - 26, body_cy + 20), pt(body_cx + 26, body_cy + 54)], 200, 340, fill=DARK, width=sc(6))
+    eye_y = hy + 8
+    if expr == "hurt":
+        for ex in (hx - 23, hx + 23):
+            d.line([pt(ex - 9, eye_y - 6), pt(ex + 6, eye_y), pt(ex - 9, eye_y + 7)],
+                   fill=BLACK, width=sc(5), joint="curve")
+            d.line([pt(ex - 12, eye_y - 22), pt(ex + 10, eye_y - 26)],
+                   fill=HAIR_DARK, width=sc(4))
     else:
-        d.arc([pt(body_cx - 27, body_cy + 12), pt(body_cx + 27, body_cy + 48)], 15, 165, fill=DARK, width=sc(6))
+        for ex in (hx - 23, hx + 23):
+            ellipse(d, ex, eye_y, 12, 15, WHITE, BLACK, 2)
+            ellipse(d, ex, eye_y + 2, 8, 11, IRIS)
+            ellipse(d, ex, eye_y + 3, 4, 7, BLACK)
+            ellipse(d, ex - 3, eye_y - 3, 3, 4, WHITE)
+            # ceja
+            d.line([pt(ex - 12, eye_y - 24), pt(ex + 10, eye_y - 28)],
+                   fill=HAIR_DARK, width=sc(4))
 
-    return img.resize((512, 512), Image.LANCZOS)
+    # gafas
+    gx = hx
+    gy = eye_y - 2
+    tilt = -4 if expr == "hurt" else 0
+    for sx in (-1, 1):
+        cx = gx + sx * 24
+        d.rounded_rectangle([pt(cx - 21, gy - 16 + tilt * sx), pt(cx + 21, gy + 15 + tilt * sx)],
+                            radius=sc(9), outline=GLASS, width=sc(5))
+        # reflejo
+        d.line([pt(cx - 12, gy + 8 + tilt * sx), pt(cx - 2, gy - 8 + tilt * sx)],
+               fill=LENS, width=sc(4))
+    d.line([pt(gx - 3, gy - 2), pt(gx + 3, gy - 2)], fill=GLASS, width=sc(5))
+    d.line([pt(gx - 45, gy - 4), pt(gx - 56, gy - 2)], fill=GLASS, width=sc(4))
+    d.line([pt(gx + 45, gy - 4), pt(gx + 56, gy - 2)], fill=GLASS, width=sc(4))
+
+    # mejillas y boca
+    ellipse(d, hx - 38, hy + 30, 9, 5, BLUSH)
+    ellipse(d, hx + 38, hy + 30, 9, 5, BLUSH)
+    my = hy + 38
+    if expr == "hurt":
+        poly(d, [(hx - 16, my), (hx - 6, my + 6), (hx + 4, my - 2), (hx + 14, my + 5), (hx + 18, my + 1)],
+             WHITE, BLACK, 3)
+        d.line([pt(hx - 10, my + 2), pt(hx + 10, my + 4)], fill=MOUTH, width=sc(4))
+    elif expr == "grin":
+        ellipse(d, hx, my + 1, 15, 11, MOUTH, BLACK, 3)
+        ellipse(d, hx, my + 6, 9, 5, (255, 120, 130, 255))
+        d.line([pt(hx - 12, my - 4), pt(hx + 12, my - 4)], fill=WHITE, width=sc(3))
+    elif expr == "shout":
+        ellipse(d, hx, my + 2, 13, 15, MOUTH, BLACK, 3)
+        ellipse(d, hx, my + 8, 7, 6, (255, 140, 145, 255))
+    else:
+        d.arc([pt(hx - 13, my - 6), pt(hx + 13, my + 10)], start=20, end=160,
+              fill=MOUTH, width=sc(5))
+
+    # mechones laterales delanteros
+    poly(d, [(hx - 58, hy - 26), (hx - 42, hy - 10), (hx - 50, hy + 132), (hx - 64, hy + 180),
+             (hx - 74, hy + 120)], HAIR, HAIR_DARK, 4)
+    poly(d, [(hx + 58, hy - 26), (hx + 42, hy - 10), (hx + 50, hy + 132), (hx + 64, hy + 180),
+             (hx + 74, hy + 120)], HAIR, HAIR_DARK, 4)
+
+    # auriculares
+    for sx in (-1, 1):
+        ex = hx + sx * 66
+        ellipse(d, ex, hy + 4, 18, 18, JACKET, BLACK, 4)
+        ellipse(d, ex, hy + 4, 11, 11, JACKET_LIGHT, BLACK, 2)
+        d.arc([pt(ex - 14, hy - 10), pt(ex + 14, hy + 18)], start=200, end=340,
+              fill=NEON, width=sc(4))
+    d.arc([pt(hx - 96, hy - 86), pt(hx + 96, hy + 40)], start=215, end=325,
+          fill=JACKET, width=sc(10))
+    d.arc([pt(hx - 96, hy - 86), pt(hx + 96, hy + 40)], start=220, end=320,
+          fill=NEON, width=sc(3))
+
+
+def draw_holo(d: ImageDraw.ImageDraw, r: dict):
+    if not r["holo"]:
+        return
+    hx = CX + r["head_dx"] + 58
+    hy = 300 + r["bob"] + r["lean"] * 0.5
+    tiles = [(hx + 46, hy - 34, 22, 20), (hx + 74, hy - 4, 18, 17),
+             (hx + 44, hy + 18, 15, 14), (hx + 92, hy + 26, 12, 12)]
+    for i, (x, y, w, h) in enumerate(tiles):
+        col = NEON if i % 2 == 0 else (255, 168, 96, 230)
+        rounded(d, x, y, x + w, y + h, 3, col, BLACK, 2)
+        # tecla: barra oscura
+        d.line([pt(x + 5, y + h * 0.55), pt(x + w - 5, y + h * 0.55)],
+               fill=BLACK, width=sc(3))
+
+
+def draw_futaba(pose: str) -> Image.Image:
+    img = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    r = rig_for(pose)
+    lean = r["lean"]
+    bob = r["bob"]
+    hx = CX + r["head_dx"]
+
+    # pelo trasero
+    draw_back_hair(d, r)
+
+    # brazo y pierna del fondo
+    draw_arm(d, (CX - 44, 276 + bob), r["arm_l"], True)
+    draw_leg(d, (CX - 20, 372 + bob), r["leg_l"], True)
+
+    # pierna delantera
+    draw_leg(d, (CX + 20, 372 + bob), r["leg_r"])
+
+    # torso
+    draw_torso(d, r)
+
+    # cabeza y cara (incluye pelo delantero y auriculares)
+    draw_face(d, r)
+
+    # brazo delantero por encima del pelo para que los gestos se lean bien
+    draw_arm(d, (CX + 44, 276 + bob), r["arm_r"])
+    draw_holo(d, r)
+
+    return img
+
+
+def make_portrait(img: Image.Image) -> Image.Image:
+    # Recorta el busto en el canvas 1024 y lo devuelve a 512.
+    box = (int(104 * SS), int(92 * SS), int(408 * SS), int(396 * SS))
+    crop = img.crop(box)
+    return crop.resize((512, 512), Image.LANCZOS)
 
 
 def main() -> None:
@@ -265,7 +449,12 @@ def main() -> None:
         "kick", "kick_up", "kick_down", "hit", "portrait",
     ]
     for pose in poses:
-        draw_crab(pose).save(OUT / f"yoseryago_{pose}.png")
+        img = draw_futaba(pose)
+        if pose == "portrait":
+            out = make_portrait(img)
+        else:
+            out = img.resize((512, 512), Image.LANCZOS)
+        out.save(OUT / f"yoseryago_{pose}.png")
     print(f"Generados {len(poses)} sprites en {OUT}")
 
 
