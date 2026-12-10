@@ -387,3 +387,222 @@ body {
 		}
 	}
 }
+
+/* Teclado en pantalla de YOSERYAGO (funciona en móvil, tablet y PC) */
+.yose-keyboard {
+	position: absolute;
+	left: 50%;
+	bottom: 2.5%;
+	z-index: 30;
+	width: min(820px, 94%);
+	padding: 10px 14px 14px;
+	transform: translate(-50%, 130%);
+	opacity: 0;
+	pointer-events: none;
+	background: rgba(20, 14, 30, 0.97);
+	border: 2px solid #ff5a36;
+	border-radius: 16px;
+	box-shadow: 0 18px 50px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 209, 102, 0.25) inset;
+	transition: transform 0.18s ease, opacity 0.18s ease;
+	touch-action: manipulation;
+}
+
+.yose-keyboard.is-open {
+	transform: translate(-50%, 0);
+	opacity: 1;
+	pointer-events: auto;
+}
+
+.yose-kb-head {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 10px;
+	margin-bottom: 6px;
+}
+
+.yose-kb-title {
+	font-size: 17px;
+	font-weight: 800;
+	letter-spacing: 0.12em;
+	color: #ffd166;
+	line-height: 1;
+}
+
+.yose-kb-sub {
+	margin-top: 4px;
+	font-size: 11px;
+	color: #d8ddf0;
+}
+
+.yose-kb-sub b {
+	color: #ff8a5c;
+}
+
+.yose-kb-close {
+	width: 30px;
+	height: 30px;
+	flex: 0 0 30px;
+	border: 1px solid rgba(255, 102, 102, 0.6);
+	border-radius: 8px;
+	background: rgba(255, 102, 102, 0.12);
+	color: #ff8a8a;
+	font-size: 14px;
+	font-weight: 800;
+	cursor: pointer;
+	line-height: 1;
+}
+
+.yose-kb-display {
+	min-height: 38px;
+	margin-bottom: 6px;
+	padding: 4px 12px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background: #0b0914;
+	border: 1px solid rgba(0, 229, 255, 0.45);
+	border-radius: 8px;
+	color: #ffffff;
+	font-size: 24px;
+	font-weight: 800;
+	letter-spacing: 0.32em;
+	text-indent: 0.32em;
+}
+
+.yose-kb-ghost {
+	color: rgba(255, 255, 255, 0.3);
+	font-size: 14px;
+	letter-spacing: 0.18em;
+}
+
+.yose-kb-rows {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.yose-kb-row {
+	display: flex;
+	justify-content: center;
+	gap: 4px;
+}
+
+.yose-kb-key {
+	flex: 1 1 0;
+	min-width: 0;
+	max-width: 62px;
+	min-height: 34px;
+	padding: 0 2px;
+	border: 1px solid #4d5d8c;
+	border-radius: 7px;
+	background: #1e223d;
+	color: #ffffff;
+	font-size: 14px;
+	font-weight: 700;
+	cursor: pointer;
+	touch-action: manipulation;
+}
+
+.yose-kb-key:active,
+.yose-kb-key:hover {
+	background: #2b3259;
+	border-color: #00e5ff;
+}
+
+.yose-kb-actions {
+	display: flex;
+	justify-content: center;
+	gap: 6px;
+	margin-top: 6px;
+}
+
+.yose-kb-wide {
+	flex: 0 1 210px;
+	max-width: 210px;
+	min-height: 36px;
+	font-size: 12px;
+	letter-spacing: 0.04em;
+}
+
+.yose-kb-ok {
+	background: #5a1d10;
+	border-color: #ff5a36;
+	color: #ffd166;
+}
+
+.yose-kb-display.is-bad {
+	animation: yose-shake 0.24s linear;
+	border-color: #ff4d6d;
+}
+
+@keyframes yose-shake {
+	0%, 100% { transform: translateX(0); }
+	25% { transform: translateX(-5px); }
+	50% { transform: translateX(5px); }
+	75% { transform: translateX(-3px); }
+}
+
+/* Botón para abrir el teclado con ratón (PC / portátil) */
+.yose-launch {
+	position: absolute;
+	left: 50%;
+	bottom: 4.5%;
+	z-index: 26;
+	display: none;
+	align-items: center;
+	justify-content: center;
+	padding: 10px 20px;
+	transform: translateX(-50%);
+	background: rgba(20, 14, 30, 0.95);
+	border: 2px solid #ff5a36;
+	border-radius: 999px;
+	color: #ffd166;
+	font-family: inherit;
+	font-size: 13px;
+	font-weight: 800;
+	letter-spacing: 0.06em;
+	cursor: pointer;
+	pointer-events: auto;
+	touch-action: manipulation;
+	box-shadow: 0 8px 26px rgba(0, 0, 0, 0.6);
+}
+
+.yose-launch.is-visible {
+	display: flex;
+}
+
+.yose-launch:hover,
+.yose-launch:active {
+	background: #2a1520;
+	border-color: #ffd166;
+}
+
+/* En táctil ya existe el botón ATACAR de los controles en pantalla */
+@media (pointer: coarse) {
+	.yose-launch {
+		display: none !important;
+	}
+}
+
+@media (max-height: 500px) {
+	.yose-keyboard {
+		bottom: 1.5%;
+		padding: 6px 10px 8px;
+	}
+	.yose-kb-sub {
+		display: none;
+	}
+	.yose-kb-display {
+		min-height: 30px;
+		font-size: 19px;
+		margin-bottom: 4px;
+	}
+	.yose-kb-key {
+		min-height: 29px;
+		font-size: 12px;
+	}
+	.yose-kb-wide {
+		min-height: 30px;
+	}
+}

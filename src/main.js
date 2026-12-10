@@ -5,8 +5,8 @@ import {
 	isTouchDevice, isValidIntString, lerp, randfRange, resPath,
 } from "./core.js";
 import { DiscordRPC } from "./discord_rpc.js";
-import { Duel3D } from "./duel3d.js?v=ios1";
-import { Fighter } from "./fighter.js?v=hollowknight8";
+import { Duel3D } from "./duel3d.js?v=0.9.0";
+import { Fighter } from "./fighter.js?v=0.9.0";
 import {
 	ACTION_ORDER, DEFAULT_P1_KEYS, DEFAULT_P1_PAD, DEFAULT_P2_KEYS, DEFAULT_P2_PAD,
 	InputManager, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y,
@@ -17,11 +17,13 @@ import {
 	setMouseButton, setPhysicalKey,
 } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { NetworkUI } from "./network_ui.js?v=mobile1";
-import { Renderer2D } from "./renderer2d.js?v=mobile1";
+import { NetworkUI } from "./network_ui.js?v=0.9.0";
+import { Renderer2D } from "./renderer2d.js?v=0.9.0";
 import { StageData } from "./stage_data.js";
 import { stagePoint } from "./stage_point.js";
-import { TouchControls } from "./touch_controls.js?v=ios1";
+import { TouchControls } from "./touch_controls.js?v=0.9.0";
+import { TypingKeyboard } from "./typing_keyboard.js?v=0.9.0";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.9.0";
 
 const W = 1152.0;
 const H = 648.0;
@@ -193,6 +195,19 @@ const KNOWN_SPRITES = new Set([
 	"sprites/prieto/prieto_walking_2.png",
 	"sprites/prieto/prieto_walk.png",
 	"sprites/ultimates/cow.png",
+	"sprites/yoseryago/yoseryago_crouch.png",
+	"sprites/yoseryago/yoseryago_hit.png",
+	"sprites/yoseryago/yoseryago_idle.png",
+	"sprites/yoseryago/yoseryago_jump.png",
+	"sprites/yoseryago/yoseryago_kick.png",
+	"sprites/yoseryago/yoseryago_kick_down.png",
+	"sprites/yoseryago/yoseryago_kick_up.png",
+	"sprites/yoseryago/yoseryago_portrait.png",
+	"sprites/yoseryago/yoseryago_punch.png",
+	"sprites/yoseryago/yoseryago_punch_down.png",
+	"sprites/yoseryago/yoseryago_punch_up.png",
+	"sprites/yoseryago/yoseryago_walking_1.png",
+	"sprites/yoseryago/yoseryago_walking_2.png",
 ]);
 
 const KNOWN_BACKGROUNDS = new Map([
@@ -240,7 +255,7 @@ class SuperCangrejosApp {
 			{ name: "DEDIN", color: Color.fromHex("ff7b00") },
 			{ name: "MADELINE", color: Color.fromHex("ff3b5c") },
 			{ name: "HOLLOWKNIGHT", color: Color.fromHex("a9c4df") },
-			{ name: "09", color: new Color(0.3, 0.3, 0.3) },
+			{ name: "YOSERYAGO", color: Color.fromHex("ff5a36") },
 			{ name: "10", color: new Color(0.3, 0.3, 0.3) },
 			{ name: "11", color: new Color(0.3, 0.3, 0.3) },
 			{ name: "12", color: new Color(0.3, 0.3, 0.3) },
@@ -316,6 +331,11 @@ class SuperCangrejosApp {
 		this.ctx = this.gameCanvas.getContext("2d");
 		this.renderer = new Renderer2D(this);
 		this.touchControls = new TouchControls(this, this.touchCanvas, this.stageEl);
+		this.yose_keyboard = new TypingKeyboard(this);
+		this._yose_pulse = null;
+
+		window.scb_version = APP_VERSION;
+		window.scb_version_label = APP_VERSION_LABEL;
 
 		this._lastTime = 0;
 		this._accum = 0;
@@ -421,6 +441,8 @@ class SuperCangrejosApp {
 
 	_leave_to_menu() {
 		if (NetworkManager.is_online) NetworkManager.disconnect_game();
+		if (this.yose_keyboard) this.yose_keyboard.close();
+		this._yose_pulse = null;
 		this._client_input_queue = [];
 		if (this.duel_3d) {
 			this.duel_3d.destroy();
@@ -430,6 +452,7 @@ class SuperCangrejosApp {
 		this.undertale = {};
 		this.rebind_target = null;
 		this.page = Page.MODE;
+		if (this.yose_keyboard) this.yose_keyboard.refreshLaunch();
 		this._discord_update_menu();
 	}
 
@@ -457,6 +480,15 @@ class SuperCangrejosApp {
 			this.audio.unlock();
 			if (this.page === Page.ONLINE_UI) return;
 			const code = e.code || e.key;
+			// YOSERYAGO: el teclado en pantalla captura las letras antes que el juego.
+			if (this.yose_keyboard && this.yose_keyboard.handlePhysicalKey(e)) {
+				e.preventDefault();
+				return;
+			}
+			if (!e.repeat && this._tryOpenYoseKeyboard(code)) {
+				e.preventDefault();
+				return;
+			}
 			// Prevent scrolling / browser shortcuts on game keys
 			if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab", "F1"].includes(code)) {
 				e.preventDefault();
@@ -726,8 +758,64 @@ class SuperCangrejosApp {
 		return img.complete && img.naturalWidth > 0 ? img : null;
 	}
 
+	_is_yoseryago_active() {
+		if (this.page !== Page.FIGHT) return false;
+		if (NetworkManager.is_online) return this._yose_name(NetworkManager.is_host ? this.p1 : this.p2);
+		if (this._yose_name(this.p1)) return true;
+		return !this.vs_bot && this._yose_name(this.p2);
+	}
+
+	_yose_name(f) {
+		return Boolean(f) && String(f.char_name || "").toUpperCase() === "YOSERYAGO";
+	}
+
+	_yose_keyboard_player() {
+		if (NetworkManager.is_online && !NetworkManager.is_host) return 2;
+		if (!this._yose_name(this.p1) && !this.vs_bot && this._yose_name(this.p2)) return 2;
+		return 1;
+	}
+
+	_open_yose_keyboard() {
+		if (!this._is_yoseryago_active() || !this.yose_keyboard) return;
+		clearAllKeys();
+		this.yose_keyboard.open();
+	}
+
+	_tryOpenYoseKeyboard(code) {
+		if (!this._is_yoseryago_active() || !this.yose_keyboard) return false;
+		// El cliente online lee el dispositivo local con los binds de P1.
+		const player = this._yose_keyboard_player();
+		const keys = (NetworkManager.is_online || player === 1) ? this.p1_keys : this.p2_keys;
+		const attack = code === keys?.punch || code === keys?.kick ||
+			code === "KeyY" || code === "KeyU" || code === "KeyT" ||
+			code === "Enter" || code === "NumpadEnter";
+		if (!attack) return false;
+		this._open_yose_keyboard();
+		// La Y abre el teclado y además cuenta como primera letra de YAGO/YOSER.
+		if (code === "KeyY" && this.yose_keyboard.isOpen) this.yose_keyboard._type("y");
+		return true;
+	}
+
+	_trigger_yose_attack(kind) {
+		const player = this._yose_keyboard_player();
+		this._yose_pulse = { player, kind: kind === "yoser" ? "kick" : "punch", ticks: 2 };
+		this._play_sfx([kind === "yoser" ? "kick" : "punch"]);
+	}
+
+	_apply_yose_pulse(f, player) {
+		if (!this._yose_pulse || this._yose_pulse.player !== player) return;
+		if (!f || String(f.char_name || "").toUpperCase() !== "YOSERYAGO") return;
+		f.inp[this._yose_pulse.kind] = true;
+		this._yose_pulse.ticks -= 1;
+		if (this._yose_pulse.ticks <= 0) this._yose_pulse = null;
+	}
+
 	_handleKeyPress(k, altPressed = false) {
 		if (this.page === Page.ONLINE_UI) return;
+		if (k === "YoseOpen") {
+			this._open_yose_keyboard();
+			return;
+		}
 
 		if (this.rebind_target != null) {
 			if (k === "Escape") {
@@ -1379,10 +1467,13 @@ class SuperCangrejosApp {
 		this.result_text = "";
 		this.last_state.clear();
 		this._client_input_queue = [];
+		this._yose_pulse = null;
+		if (this.yose_keyboard) this.yose_keyboard.close();
 		this._update_camera(true);
 		this._play_sfx(["ready"]);
 		this._keep_awake();
 		this.page = Page.FIGHT;
+		if (this.yose_keyboard) this.yose_keyboard.refreshLaunch();
 		this._discord_update_fight();
 	}
 
@@ -1420,6 +1511,7 @@ class SuperCangrejosApp {
 		if (NetworkManager.is_online && !NetworkManager.is_host) {
 			if (fighting) {
 				this.p2.inp = localInput();
+				this._apply_yose_pulse(this.p2, 2);
 				NetworkManager.send_message({ type: "client_input", inp: this.p2.inp });
 			}
 		}
@@ -1456,6 +1548,8 @@ class SuperCangrejosApp {
 				this.p1.inp = this._read_player_inputs(1, this.p1_keys, this.p1_pad);
 				this.p2.inp = this.vs_bot ? this._bot_input(this.p2, this.p1) : this._read_player_inputs(2, this.p2_keys, this.p2_pad);
 			}
+			this._apply_yose_pulse(this.p1, 1);
+			if (!NetworkManager.is_online) this._apply_yose_pulse(this.p2, 2);
 		} else {
 			this.p1.inp = this._blank_input();
 			this.p2.inp = this._blank_input();

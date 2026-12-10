@@ -95,6 +95,7 @@ export class TouchControls {
 	_shouldIntercept() {
 		if (!this.mainApp) return false;
 		if (this.mainApp.page === 6 /* Page.ONLINE_UI */) return false;
+		if (this.mainApp.yose_keyboard && this.mainApp.yose_keyboard.isOpen) return false;
 		if (this.mainApp.duel_3d != null && this.mainApp.page === PAGE_FIGHT) return false;
 		return true;
 	}
@@ -113,6 +114,7 @@ export class TouchControls {
 			case "back": return "Escape";
 			case "diff": return "KeyC";
 			case "grab": return GRAB_KEY;
+			case "yose": return "YoseOpen";
 		}
 		const keys = this.mainApp && this.mainApp.p1_keys ? this.mainApp.p1_keys : {};
 		return keys[id] || DEF_KEYS[id] || "Space";
@@ -153,12 +155,24 @@ export class TouchControls {
 			if (!isClient) out.push(this._b("jump", "OTRA", 1040, 540, 56, "2ecc71"));
 			out.push(this._b("back", "MENÚ", 930, 540, 44, "e63946"));
 		} else if (page === PAGE_FIGHT) {
-			out.push(this._b("punch", "PUÑO", 930, 540, 52, "ff8c42"));
-			out.push(this._b("kick", "PATADA", 1040, 470, 52, "4cc9f0"));
-			out.push(this._b("jump", "SALTO", 1060, 585, 50, "2ecc71"));
-			out.push(this._b("ultimate", "ULTI", 930, 420, 44, "ffd166"));
-			out.push(this._b("grab", "AGARRE", 1060, 360, 40, "e63946"));
-			out.push(this._b("pause", "II", 1100, 44, 28, "ffffff"));
+			const isYoseChar = (f) => f && String(f.char_name || "").toUpperCase() === "YOSERYAGO";
+			// En online, el cliente controla al jugador 2.
+			const localFighter = NetworkManager.is_online && !NetworkManager.is_host ? app.p2 : app.p1;
+			const isYose = isYoseChar(localFighter);
+			if (isYose) {
+				out.push(this._b("yose", "ATACAR", 975, 505, 62, "ff5a36"));
+				out.push(this._b("jump", "SALTO", 1060, 600, 46, "2ecc71"));
+				out.push(this._b("ultimate", "ULTI", 900, 395, 40, "ffd166"));
+				out.push(this._b("grab", "AGARRE", 1060, 360, 36, "e63946"));
+				out.push(this._b("pause", "II", 1100, 44, 28, "ffffff"));
+			} else {
+				out.push(this._b("punch", "PUÑO", 930, 540, 52, "ff8c42"));
+				out.push(this._b("kick", "PATADA", 1040, 470, 52, "4cc9f0"));
+				out.push(this._b("jump", "SALTO", 1060, 585, 50, "2ecc71"));
+				out.push(this._b("ultimate", "ULTI", 930, 420, 44, "ffd166"));
+				out.push(this._b("grab", "AGARRE", 1060, 360, 40, "e63946"));
+				out.push(this._b("pause", "II", 1100, 44, 28, "ffffff"));
+			}
 		} else if (page === PAGE_PAUSE) {
 			out.push(this._b("jump", "OK", 1040, 540, 56, "2ecc71"));
 			out.push(this._b("back", "ATRÁS", 930, 540, 44, "e63946"));

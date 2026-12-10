@@ -1,0 +1,38 @@
+# Super Cangrejos Bros WEB — Control de versiones
+
+Versión actual: **0.9.0** — Alpha 0.9.0
+Última actualización: 2026-12-10
+
+La fuente de verdad para el código es `src/version.js` (`APP_VERSION`, `APP_VERSION_LABEL`, `APP_BUILD`).
+La etiqueta visible en el menú principal usa `APP_VERSION_LABEL`.
+
+## Reglas obligatorias para cualquier modelo/agente
+
+1. **Antes de tocar el proyecto**, lee `VERSION.md` y `src/version.js`.
+2. **Todo cambio** (código, arte, sonido, balance, textos…) debe subir `APP_VERSION`.
+   - Cambio normal → subir el último número (patch).
+   - Funciones nuevas grandes → subir el número del medio (minor).
+   - Cambio incompatible / reescritura → subir el primer número (major).
+3. **Añade siempre una entrada** al historial de abajo con la fecha y un resumen de lo cambiado.
+4. Lo más rápido y seguro es ejecutar:
+   ```bash
+   python3 tools/bump_version.py "resumen breve del cambio"
+   ```
+   El script actualiza `src/version.js`, `VERSION.md`, el `<meta name="app-version">` de
+   `index.html` y todas las cadenas de cache-busting `?v=X.Y.Z` del proyecto.
+5. Si haces el cambio a mano, actualiza también las cadenas `?v=` de `index.html` y de los
+   `import` de `src/*.js` para que los navegadores no sirvan código viejo.
+6. No borres entradas antiguas del historial.
+
+## Historial
+
+### 0.9.0 — 2026-12-10
+- Añadido **YOSERYAGO** en el primer slot placeholder (índice 8).
+  - En móvil, el botón **ATACAR** abre un teclado en pantalla.
+  - Hay que escribir `YAGO` (ataque básico / puño) o `YOSER` (especial / patada).
+  - El teclado en pantalla también se puede abrir y usar en PC, tablet y consola con navegador.
+  - En PC/portátil aparece un botón flotante «TECLADO: YAGO / YOSER»; las teclas de ataque
+    (Y / U / Enter o los binds de puño/patada) también abren el teclado.
+  - En online, el cliente que controla a YOSERYAGO como jugador 2 también tiene teclado.
+- Nuevo favicon de cangrejo (`icon.svg` + `icon-180.png`).
+- Nuevo sistema de versión centralizado (`src/version.js`) y script de subida automática.

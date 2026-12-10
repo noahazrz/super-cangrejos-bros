@@ -1,7 +1,8 @@
 import { Color, PI, Rect2, TAU, Vector2, clamp, isValidIntString, lerp } from "./core.js";
-import { Fighter } from "./fighter.js?v=hollowknight8";
+import { Fighter } from "./fighter.js?v=0.9.0";
 import { InputManager } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.9.0";
 
 const FONT_FAMILY = '"Segoe UI", system-ui, -apple-system, sans-serif';
 
@@ -775,7 +776,7 @@ export class Renderer2D {
 		const title_r = new Rect2((a.W - 600.0) * 0.5, 90.0, 600.0, 95.0);
 		this._draw_glass_panel(title_r, Color.fromHex("ffd166"), new Color(0.08, 0.07, 0.16, 0.95), true);
 		this._text("Super Cangrejos Bros", 148, 54, Color.fromHex("ffd166"), title_r.position.x, title_r.size.x);
-		this._draw_badge(new Rect2((a.W - 300.0) * 0.5, 158.0, 300.0, 20.0), "★ Alpha 0.8 ★", Color.fromHex("00e5ff"), new Color(0, 0, 0, 0.7), Color.fromHex("00e5ff", 0.5), 11);
+		this._draw_badge(new Rect2((a.W - 300.0) * 0.5, 158.0, 300.0, 20.0), `★ ${APP_VERSION_LABEL} ★`, Color.fromHex("00e5ff"), new Color(0, 0, 0, 0.7), Color.fromHex("00e5ff", 0.5), 11);
 
 		const opts = ["1 JUGADOR  (vs CPU)", "2 JUGADORES  (Local)", "MULTIJUGADOR ONLINE", "OPCIONES Y CONTROLES", "SALIR DEL JUEGO"];
 		const pulse = 0.5 + 0.5 * Math.sin(this._nowMs() * 0.007);
@@ -803,6 +804,7 @@ export class Renderer2D {
 		}
 
 		this._text("[W / S / Stick / D-Pad] Moverse     [ENTER / Botón A / Clic] Seleccionar     [Mando: (+)] Opciones", 612, 14, new Color(1, 1, 1, 0.65));
+		this._drawString(new Vector2(0, 638), `v${APP_VERSION}`, "right", a.W - 12.0, 11, new Color(1, 1, 1, 0.3));
 	}
 
 	_draw_select() {
@@ -1134,6 +1136,8 @@ export class Renderer2D {
 			this._stext("FRAGA · MEDIA LUNA: ←  ↓  →", 84, 14, Color.fromHex("ffd166", 0.9));
 		} else if (a.p1.is_madeline() && !a.round_over) {
 			this._stext("MADELINE · PATADA: DASH 8-DIR  |  PATADA + SALTO: WAVEDASH", 84, 14, Color.fromHex("38bdf8", 0.9));
+		} else if (a.p1.is_yoseryago() && !a.round_over) {
+			this._stext("YOSERYAGO · Y/U/ENTER O BOTÓN ATACAR ABRE EL TECLADO  |  YAGO = GOLPE  |  YOSER = PATADA", 84, 14, Color.fromHex("ff8a5c", 0.95));
 		}
 
 		if (a.intro > 0) {
@@ -1423,7 +1427,7 @@ export class Renderer2D {
 		const d = f.facing;
 		const fall = f.fall_amount();
 		const is_madeline = f.is_madeline();
-		const label_y = is_madeline ? (fy - 76.0 + fall * 45.0) : (fy - 130.0 + fall * 85.0);
+		const label_y = is_madeline ? (fy - 76.0 + fall * 45.0) : (f.is_yoseryago() ? (fy - 155.0 + fall * 85.0) : (fy - 130.0 + fall * 85.0));
 		const now = this._nowMs();
 
 		if (f.on_ground) {
@@ -1516,6 +1520,7 @@ export class Renderer2D {
 
 		const is_hit = f.hit_flash > 0;
 		const char_file = f.char_name.toLowerCase();
+		const is_yose = f.is_yoseryago();
 		let tex = null;
 		let candUsed = "idle";
 		if (f.state !== Fighter.St.KNOCKDOWN) {
@@ -1535,7 +1540,7 @@ export class Renderer2D {
 		}
 
 		if (tex) {
-			const baseH = is_madeline ? 60.0 : 120.0;
+			const baseH = is_madeline ? 60.0 : (is_yose ? 222.0 : 120.0);
 			let h = baseH;
 			if (f.char_name.toUpperCase() === "ALBA" && f.crouching()) {
 				h = 60.0;
@@ -1579,7 +1584,7 @@ export class Renderer2D {
 				}
 			}
 
-			let origin = new Vector2(fx + offset_x, fy);
+			let origin = new Vector2(fx + offset_x, fy + (is_yose ? h * (32.0 / 512.0) : 0.0));
 			let rect = new Rect2(-w * 0.5, -h, w, h);
 			if (procedural && fall > 0.0) {
 				origin = new Vector2(fx, fy - lerp(h * 0.5, w * 0.5, fall));
