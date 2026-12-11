@@ -8,6 +8,7 @@ const MUSIC_DB = -10.0;
 // Known bundled sound files to avoid wasteful 404 requests on browsers
 const KNOWN_SOUNDS = new Map([
 	["block", "sounds/block.wav"],
+	["daria_moto", "sounds/daria_moto.wav"],
 	["fight", "sounds/fight.wav"],
 	["fraga_mace", "sounds/fraga_mace.mp3"],
 	["fraga_spear", "sounds/fraga_spear.wav"],

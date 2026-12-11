@@ -417,6 +417,8 @@ export class Fighter {
 	static ultimate_for(c_name) {
 		const key = String(c_name || "").toUpperCase();
 		switch (key) {
+			case "DARIA":
+				return { ...Fighter.ULT_DEFAULT, kind: "daria_moto", title: "¡A TODO GAS!", cast: 0, duration: 600, rider: false };
 			case "ALBA":
 				return { ...Fighter.ULT_DEFAULT, dir: 1 };
 			case "FRAGA":
@@ -499,6 +501,8 @@ export class Fighter {
 		this.fraga_spear_sfx = 0;
 		this.fraga_mace_sfx = false;
 		this.fraga_dive_land_t = 0;
+		this.moto_timer = 0;
+		this.moto_throw = false;
 		this.hit_slash_fx = 0;
 		this.hit_slash_fx_stance = "stand";
 		this.double_jump_fx = 0;
@@ -632,6 +636,8 @@ export class Fighter {
 		this.fraga_spear_sfx = 0;
 		this.fraga_mace_sfx = false;
 		this.fraga_dive_land_t = 0;
+		this.moto_timer = 0;
+		this.moto_throw = false;
 		this.hit_slash_fx = 0;
 		this.hit_slash_fx_stance = "stand";
 		this.double_jump_fx = 0;
@@ -962,6 +968,11 @@ export class Fighter {
 		this.stance = new_stance;
 		this.frame = 0;
 		this.hit_done = false;
+		// DARIA: la patada lanza la moto en vez de golpear cuerpo a cuerpo
+		if (this.char_name.toUpperCase() === "DARIA" && new_state === Fighter.St.KICK) {
+			this.hit_done = true;
+			this.moto_throw = true;
+		}
 		// Sonido spear para la patada aérea que impulsa a Fraga
 		if (this.char_name.toUpperCase() === "FRAGA" && new_state === Fighter.St.KICK && new_stance === "air_dash") {
 			this.fraga_spear_sfx = 2;
@@ -1108,6 +1119,7 @@ export class Fighter {
 		if (this.state !== St.HIT && this.stun > 0) this.stun = 0;
 		if (this.ko_flash_timer > 0) this.ko_flash_timer -= 1;
 		if (this.buff_timer > 0) this.buff_timer -= 1;
+		if (this.moto_timer > 0) this.moto_timer -= 1;
 		if (this.debuff_timer > 0) {
 			this.debuff_timer -= 1;
 			if (this.debuff_timer % 60 === 0) {
@@ -1135,6 +1147,7 @@ export class Fighter {
 
 		let eff_spd = this.walk_speed;
 		if (this.buff_timer > 0) eff_spd *= 1.45;
+		if (this.moto_timer > 0) eff_spd *= 2.0;
 		if (this.debuff_timer > 0) eff_spd *= 0.55;
 
 		if (this.charging && (!grounded || !(this.state === St.IDLE || this.state === St.WALK || this.state === St.CROUCH))) {

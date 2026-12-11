@@ -1,8 +1,8 @@
 import { Color, PI, Rect2, TAU, Vector2, clamp, isValidIntString, lerp } from "./core.js";
-import { Fighter } from "./fighter.js?v=0.13.15";
+import { Fighter } from "./fighter.js?v=0.13.16";
 import { InputManager } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.13.15";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.13.16";
 
 const FONT_FAMILY = '"Segoe UI", system-ui, -apple-system, sans-serif';
 
@@ -41,6 +41,9 @@ const MADELINE_POSE_ANCHORS = {
 };
 
 const MADELINE_HAIR_SCALES = [0.78, 0.56, 0.38];
+
+// Pon -1 si la moto sale mirando al revés
+const MOTO_MIRA = 1;
 
 // Altura de cada pose respecto a la de quieto (fotos recortadas al borde).
 const POSE_HEIGHTS = {
@@ -1762,6 +1765,11 @@ export class Renderer2D {
 			}
 		}
 		let procedural = false;
+		const moto = f.moto_timer > 0 ? this.app._get_sprite("res://sprites/daria/daria_moto.png") : null;
+		if (moto) {
+			tex = moto;
+			candUsed = "moto";
+		}
 		if (!tex) {
 			tex = this.app._get_sprite(`res://sprites/${char_file}/${char_file}_idle.png`);
 			candUsed = "idle";
@@ -1785,6 +1793,7 @@ export class Renderer2D {
 
 			const poseH = POSE_HEIGHTS[f.char_name.toUpperCase()]?.[candUsed];
 			if (!procedural && poseH) h = baseH * poseH;
+			if (moto) h = 100.0;
 
 			const w = this._texW(tex) * (h / this._texH(tex));
 			let rot = 0.0;
@@ -1834,7 +1843,7 @@ export class Renderer2D {
 				if (trail.length > 6) trail.shift();
 			}
 			const drawD = f.is_hollowknight() ? -d : d;
-			this._applyTransform(origin, rot, new Vector2(drawD, squash));
+			this._applyTransform(origin, rot, new Vector2(moto ? drawD * MOTO_MIRA : drawD, squash));
 			const mod_color = is_hit ? new Color(1.0, 0.35, 0.35, 1.0) : Color.WHITE;
 			this._drawTextureRect(tex, rect, mod_color, is_madeline);
 			this._resetTransform();
@@ -2538,6 +2547,18 @@ export class Renderer2D {
 			const kind = u.kind || "stampede";
 			const d = u.dir;
 			const front = Number(u.front ?? 0.0);
+
+			if (kind === "daria_moto_proj") {
+				const mtex = a._get_sprite("res://sprites/daria/daria_moto.png");
+				if (mtex) {
+					const mh = 70.0;
+					const mw = this._texW(mtex) * mh / this._texH(mtex);
+					this._applyTransform(new Vector2(Number(u.x), Number(u.y)), 0.0, new Vector2(d * MOTO_MIRA, 1.0));
+					this._drawTextureRect(mtex, new Rect2(-mw * 0.5, -mh * 0.5, mw, mh));
+					this._resetTransform();
+				}
+				continue;
+			}
 
 			if (kind === "fraga_hadouken") {
 				const hp = new Vector2(Number(u.x), Number(u.y));

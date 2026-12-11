@@ -1,12 +1,12 @@
 import { AudioManager } from "./audio_manager.js";
-import { BotAI } from "./bot_ai.js?v=0.13.15";
+import { BotAI } from "./bot_ai.js?v=0.13.16";
 import {
 	Color, PI, Rect2, TAU, Vector2, clamp,
 	isTouchDevice, isValidIntString, lerp, randfRange, randiRange, resPath,
 } from "./core.js";
 import { DiscordRPC } from "./discord_rpc.js";
-import { Duel3D } from "./duel3d.js?v=0.13.15";
-import { Fighter } from "./fighter.js?v=0.13.15";
+import { Duel3D } from "./duel3d.js?v=0.13.16";
+import { Fighter } from "./fighter.js?v=0.13.16";
 import {
 	ACTION_ORDER, DEFAULT_P1_KEYS, DEFAULT_P1_PAD, DEFAULT_P2_KEYS, DEFAULT_P2_PAD,
 	InputManager, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y,
@@ -17,14 +17,14 @@ import {
 	setMouseButton, setPhysicalKey,
 } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { NetworkUI } from "./network_ui.js?v=0.13.15";
-import { Renderer2D } from "./renderer2d.js?v=0.13.15";
+import { NetworkUI } from "./network_ui.js?v=0.13.16";
+import { Renderer2D } from "./renderer2d.js?v=0.13.16";
 import { StageData } from "./stage_data.js";
-import { TRAINING_DUMMY, TRAINING_OPTIONS } from "./training.js?v=0.13.15";
-import { TouchControls } from "./touch_controls.js?v=0.13.15";
-import { TypingKeyboard } from "./typing_keyboard.js?v=0.13.15";
-import { UIManager } from "./ui_manager.js?v=0.13.15";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.13.15";
+import { TRAINING_DUMMY, TRAINING_OPTIONS } from "./training.js?v=0.13.16";
+import { TouchControls } from "./touch_controls.js?v=0.13.16";
+import { TypingKeyboard } from "./typing_keyboard.js?v=0.13.16";
+import { UIManager } from "./ui_manager.js?v=0.13.16";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.13.16";
 
 const W = 1152.0;
 const H = 648.0;
@@ -55,6 +55,7 @@ const KNOWN_SPRITES = new Set([
 	"sprites/daria/daria_idle.png",
 	"sprites/daria/daria_jump.png",
 	"sprites/daria/daria_kick.png",
+	"sprites/daria/daria_moto.png",
 	"sprites/daria/daria_punch_down.png",
 	"sprites/daria/daria_punch.png",
 	"sprites/daria/daria_punch_up.png",
@@ -630,7 +631,8 @@ class SuperCangrejosApp {
 			if (f.state === Fighter.St.PUNCH) this._play_sfx(this._fx_names(f, "punch", f.stance));
 			else if (f.state === Fighter.St.KICK) {
 				const isFragaAir = f.char_name.toUpperCase() === "FRAGA" && (f.stance === "air_dash" || f.stance === "air_dive");
-				if (!isFragaAir) this._play_sfx(this._fx_names(f, "kick", f.stance));
+				if (f.char_name.toUpperCase() === "DARIA") this._play_sfx(["daria_moto"]);
+				else if (!isFragaAir) this._play_sfx(this._fx_names(f, "kick", f.stance));
 				// los sonidos de lanza/mazo de Fraga se disparan por eventos dedicados
 			}
 			else if (f.state === Fighter.St.GRAB) this._play_sfx(this._fx_names(f, "punch", "stand"));
@@ -643,7 +645,7 @@ class SuperCangrejosApp {
 		// Fraga: spear al hacer la patada aérea que impulsa (air_dash)
 		if ((f.fraga_spear_sfx | 0) > 0) {
 			f.fraga_spear_sfx = 0;
-			this._play_sfx(["fraga_spear"], 4.0);
+			this._play_sfx(["fraga_spear"], 16.0);
 		}
 		this.last_state.set(f, f.state);
 	}
@@ -1871,6 +1873,7 @@ class SuperCangrejosApp {
 			ddx: Math.round(f.dash_dir_x * 100) / 100,
 			ddy: Math.round(f.dash_dir_y * 100) / 100,
 			bt: f.buff_timer | 0,
+			mt: f.moto_timer | 0,
 			dbt: f.debuff_timer | 0,
 			pf: f.pogo_flash | 0,
 			og: f.on_ground ? 1 : 0,
@@ -2062,6 +2065,7 @@ class SuperCangrejosApp {
 		if (d.ddx !== undefined) f.dash_dir_x = Number(d.ddx);
 		if (d.ddy !== undefined) f.dash_dir_y = Number(d.ddy);
 		if (d.bt !== undefined) f.buff_timer = d.bt | 0;
+		if (d.mt !== undefined) f.moto_timer = d.mt | 0;
 		if (d.dbt !== undefined) f.debuff_timer = d.dbt | 0;
 		if (d.pf !== undefined) f.pogo_flash = d.pf | 0;
 		if (d.og !== undefined) f.on_ground = Boolean(d.og);
@@ -2517,6 +2521,19 @@ class SuperCangrejosApp {
 				this._play_sfx(["hadouken"]);
 			}
 		}
+		if (owner.moto_throw) {
+			owner.moto_throw = false;
+			const dir = owner.facing;
+			this.ultimates_live.push({
+				owner,
+				cfg: {
+					kind: "daria_moto_proj", cast: 0, speed: 13.0, sfx: "daria_moto",
+					damage: 11.0, push: 8.0, stun: 18, lifetime: 90, radius: 28.0,
+				},
+				dir, t: 0, kind: "daria_moto_proj",
+				x: owner.x + dir * 50.0, y: owner.y - 45.0, home: owner.x,
+			});
+		}
 		if (!owner.ult_request) return;
 		owner.ult_request = false;
 		const cfg = Fighter.ultimate_for(owner.char_name);
@@ -2526,7 +2543,12 @@ class SuperCangrejosApp {
 		const length = cfg.length;
 		const kind = cfg.kind || "stampede";
 
-		if (kind === "desert_dryer") {
+		if (kind === "daria_moto") {
+			owner.moto_timer = cfg.duration;
+			owner.state = owner.on_ground ? Fighter.St.IDLE : Fighter.St.JUMP;
+			owner.frame = 0;
+			this._play_sfx(["daria_moto"]);
+		} else if (kind === "desert_dryer") {
 			for (let s_i = 0; s_i < this.stages.length; s_i++) {
 				if (this.stages[s_i].id === "desierto") {
 					this.stage_idx = s_i;
@@ -2665,7 +2687,7 @@ class SuperCangrejosApp {
 			if (u.t < (cfg.cast | 0)) continue;
 			if (u.t === (cfg.cast | 0)) this._play_sfx(this._fx_names(owner, "ultimate_go"));
 
-			if (kind === "fraga_hadouken") {
+			if (kind === "fraga_hadouken" || kind === "daria_moto_proj") {
 				const hs = Number(cfg.speed ?? 11.5);
 				u.x = Number(u.x) + dir * hs;
 				const radius = Number(cfg.radius ?? 18.0);
@@ -2864,7 +2886,7 @@ class SuperCangrejosApp {
 		d.vx = a.facing * push * launch_mult;
 		d.vy = -4.8 * launch_mult;
 		this.hitstop = 5;
-		this._play_sfx([...this._fx_names(d, "hurt"), ...this._fx_names(d, "hit"), ...this._fx_names(d, "hit_kick", "stand")]);
+		this._play_sfx(cfg.sfx ? [cfg.sfx] : [...this._fx_names(d, "hurt"), ...this._fx_names(d, "hit"), ...this._fx_names(d, "hit_kick", "stand")]);
 	}
 
 	_clamp_soul(p, box) {
