@@ -1,9 +1,9 @@
 import { isValidIntString } from "./core.js";
-import { TRAINING_OPTIONS } from "./training.js?v=0.13.1";
-import { Fighter } from "./fighter.js?v=0.13.1";
+import { TRAINING_OPTIONS } from "./training.js?v=0.13.2";
+import { Fighter } from "./fighter.js?v=0.13.2";
 import { ACTION_LABELS, ACTION_ORDER } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.13.1";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.13.2";
 
 function esc(str) {
 	return String(str ?? "")
@@ -179,8 +179,9 @@ export class UIManager {
 
 	// Retrato SOLO para el menú de selección de personajes (HUD, VS y resultado no lo usan).
 	_selectPortraitUrl(c_name) {
-		if (String(c_name || "").toUpperCase() === "MADELINE") {
-			return `sprites/madeline/madeline_select.png?v=${APP_VERSION}`;
+		const key = String(c_name || "").toUpperCase();
+		if (key === "MADELINE" || key === "YOSERYAGO") {
+			return `sprites/${key.toLowerCase()}/${key.toLowerCase()}_select.png?v=${APP_VERSION}`;
 		}
 		return this._portraitUrl(c_name);
 	}
