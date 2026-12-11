@@ -1,9 +1,9 @@
 import { isValidIntString } from "./core.js";
-import { TRAINING_OPTIONS } from "./training.js?v=0.12.13";
-import { Fighter } from "./fighter.js?v=0.12.13";
+import { TRAINING_OPTIONS } from "./training.js?v=0.13.0";
+import { Fighter } from "./fighter.js?v=0.13.0";
 import { ACTION_LABELS, ACTION_ORDER } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.13";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.13.0";
 
 function esc(str) {
 	return String(str ?? "")
@@ -864,6 +864,7 @@ export class UIManager {
 				p1.stocks,
 				p2.stocks,
 				NetworkManager.is_online ? secsLeft : 0,
+				a.result_idx | 0,
 				madTag,
 			].join("|");
 			if (rKey !== this._resultKey) {
@@ -972,6 +973,7 @@ export class UIManager {
 		const wPixel = this._isPixelChar(winner.char_name);
 		const p1Name = Fighter.display_name(p1.char_name);
 		const p2Name = Fighter.display_name(p2.char_name);
+		const sel = a.result_idx | 0;
 
 		const overlay = this._hudEls.resultOverlay;
 		overlay.innerHTML = `
@@ -988,9 +990,10 @@ export class UIManager {
 				${isOnline
 					? `<button type="button" class="ac-menu-primary" data-res-act="online-select"><span>VOLVER A SELECCIÓN</span><b>→</b></button>`
 					: `
-						<button type="button" class="ac-menu-primary" data-res-act="rematch"><span>REVANCHA</span><b>↗</b></button>
-						<button type="button" class="ac-result-secondary" data-res-act="reselect">CAMBIAR LUCHADORES</button>
-						<button type="button" class="ac-result-secondary" data-res-act="menu">MENÚ PRINCIPAL</button>
+						<button type="button" class="ac-menu-primary ${sel === 0 ? "is-selected" : ""}" data-res-act="rematch" data-res-idx="0"><span>REVANCHA</span><b>↗</b></button>
+						<button type="button" class="ac-result-secondary ${sel === 1 ? "is-selected" : ""}" data-res-act="reselect" data-res-idx="1">CAMBIAR LUCHADORES</button>
+						<button type="button" class="ac-result-secondary ${sel === 2 ? "is-selected" : ""}" data-res-act="menu" data-res-idx="2">MENÚ PRINCIPAL</button>
+						<em class="ac-result-hint">↑ ↓ ELEGIR · A ACEPTAR · B MENÚ</em>
 					`
 				}
 			</div>
@@ -998,6 +1001,13 @@ export class UIManager {
 
 		this._preventFocus(overlay);
 		overlay.querySelectorAll("[data-res-act]").forEach((btn) => {
+			btn.addEventListener("pointerenter", () => {
+				const idx = Number(btn.dataset.resIdx);
+				if (!Number.isNaN(idx) && a.result_idx !== idx) {
+					a.result_idx = idx;
+					a._play_sfx(["menu_move"]);
+				}
+			});
 			btn.addEventListener("click", () => {
 				a.audio.unlock();
 				const act = btn.dataset.resAct;

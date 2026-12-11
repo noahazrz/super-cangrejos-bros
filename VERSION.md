@@ -1,6 +1,6 @@
 # Super Cangrejos Bros WEB — Control de versiones
 
-Versión actual: **0.12.13** — Alpha 0.12.13
+Versión actual: **0.13.0** — Alpha 0.13.0
 Última actualización: 2026-12-11
 
 La fuente de verdad para el código es `src/version.js` (`APP_VERSION`, `APP_VERSION_LABEL`, `APP_BUILD`).
@@ -25,6 +25,10 @@ La etiqueta visible en el menú principal usa `APP_VERSION_LABEL`.
 6. No borres entradas antiguas del historial.
 
 ## Historial
+
+### 0.13.0 — 2026-12-11
+- CPU: salta y escala plataformas para llegar al rival (y baja atravesándolas); pantalla de resultado con selección REVANCHA / CAMBIAR LUCHADORES / MENÚ navegable con mando (cruceta/stick, A aceptar, B menú)
+
 
 ### 0.12.13 — 2026-12-11
 - ALBA: precargar las vacas de la ulti

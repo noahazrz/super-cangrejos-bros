@@ -26,6 +26,152 @@ export class BotAI {
 		return false;
 	}
 
+	// ---------- Navegación por plataformas (saltar / escalar / bajar) ----------
+	static _platform_under(me) {
+		if (!me.platforms) return -1;
+		for (let k = 0; k < me.platforms.length; k++) {
+			const r = me.platforms[k];
+			if (Math.abs(r.position.y - me.y) < 1.5 && me.x >= r.position.x - 8.0 && me.x <= r.position.x + r.size.x + 8.0) return k;
+		}
+		return -1;
+	}
+
+	// Mejor plataforma por encima de `me` que pueda alcanzar con `reach` px de salto
+	// y que acerque al bot a `opp` sin pasarse de altura.
+	static _pick_platform(me, opp, reach, min_gap = 20.0) {
+		let best = null;
+		let best_score = Infinity;
+		for (const r of me.platforms) {
+			const l = r.position.x;
+			const rr = r.position.x + r.size.x;
+			const py = r.position.y;
+			const gap = me.y - py;
+			if (gap < min_gap || gap > reach) continue;
+			if (py < opp.y - 40.0) continue;
+			const hx = opp.x < l ? l - opp.x : (opp.x > rr ? opp.x - rr : 0.0);
+			const mx = me.x < l ? l - me.x : (me.x > rr ? me.x - rr : 0.0);
+			const score = hx + Math.abs(py - opp.y) * 1.2 + mx * 0.3;
+			if (score < best_score) {
+				best_score = score;
+				best = r;
+			}
+		}
+		return best;
+	}
+
+	static _nav(me, opp, difficulty) {
+		if (!me.platforms || me.platforms.length === 0) return null;
+		const St = Fighter.St;
+		const i = {
+			left: false, right: false, up: false, down: false,
+			jump: false, punch: false, kick: false, ultimate: false, grab: false,
+		};
+		const clampf = (v, a, b) => Math.max(a, Math.min(b, v));
+		const steer = (tx) => {
+			if (tx - me.x > 8.0) i.right = true;
+			else if (tx - me.x < -8.0) i.left = true;
+		};
+
+		// Secuencia de "doble toque abajo" para atravesar una plataforma
+		if ((me.bot_drop_t | 0) > 0) {
+			if (!me.on_ground || me.state === St.JUMP) {
+				me.bot_drop_t = 0;
+				return null;
+			}
+			me.bot_drop_t += 1;
+			if (me.bot_drop_t === 3) i.down = true;
+			if (me.bot_drop_t >= 4) me.bot_drop_t = 0;
+			return i;
+		}
+
+		if (me.state !== St.IDLE && me.state !== St.WALK && me.state !== St.CROUCH && me.state !== St.JUMP) return null;
+
+		const dist = Math.abs(opp.x - me.x);
+		const h = me.y - opp.y; // > 0: el rival está más arriba
+		const react = difficulty === BotAI.Difficulty.FACIL ? 0.25 : (difficulty === BotAI.Difficulty.MEDIO ? 0.6 : 1.0);
+		const can_double = difficulty !== BotAI.Difficulty.FACIL && (me.max_jumps | 0) > 1;
+		const G2 = 2.0 * 0.65;
+		const jv = Number(me.jump_v) || -14.0;
+		const dv = Number(me.double_jump_v) || -13.0;
+		const j1 = 0.85 * jv * jv / G2;
+		const j2 = 0.85 * dv * dv / G2;
+
+		// Rival más arriba: escalar plataformas
+		if (h > 55.0 && !(dist < 90.0 && h < 120.0) && !(me.ult_ready() && dist < 200.0 && h < 130.0)) {
+			if (me.on_ground) {
+				const P = BotAI._pick_platform(me, opp, j1 + (can_double ? j2 : 0.0));
+				if (!P) return null;
+				const l = P.position.x;
+				const rr = P.position.x + P.size.x;
+				// Distancia horizontal hasta la plataforma; si es corta, se salta con impulso lateral
+				const hx = me.x < l + 15.0 ? (l + 15.0 - me.x) : (me.x > rr - 15.0 ? (me.x - (rr - 15.0)) : 0.0);
+				const max_hx = (Number(me.walk_speed) || 4.2) * (me.y - P.position.y > j1 ? 40.0 : 28.0);
+				if (hx <= max_hx) {
+					// En rango: esperar (sin caminar) hasta que "reaccione" y saltar con impulso lateral
+					if (Math.random() < react) {
+						steer(hx > 0.0 ? (me.x < l ? l + 25.0 : rr - 25.0) : clampf(opp.x, l + 25.0, rr - 25.0));
+						i.jump = true;
+					}
+				} else {
+					steer(me.x < l ? l + 25.0 : rr - 25.0);
+				}
+				return i;
+			}
+
+			const rise = me.vy < 0.0 ? 0.9 * me.vy * me.vy / G2 : 0.0;
+			const reach_air = rise + ((me.jumps_left | 0) > 0 && can_double ? j2 : 0.0);
+			const P = BotAI._pick_platform(me, opp, reach_air, 3.0);
+			if (P) {
+				const l = P.position.x;
+				const rr = P.position.x + P.size.x;
+				steer(clampf(opp.x, l + 25.0, rr - 25.0));
+				const gap = me.y - P.position.y;
+				if (me.vy > -1.0 && (me.jumps_left | 0) > 0 && can_double && gap > 2.0 && gap <= j2 + 4.0 && Math.random() < react) {
+					i.jump = true;
+				}
+				return i;
+			}
+
+			// Ya estamos por encima: caer encima de una plataforma cercana
+			{
+				let land = null;
+				for (const r of me.platforms) {
+					const d = r.position.y - me.y;
+					const lhx = me.x < r.position.x ? r.position.x - me.x : (me.x > r.position.x + r.size.x ? me.x - (r.position.x + r.size.x) : 0.0);
+					if (d >= -2.0 && d <= 220.0 && lhx <= 90.0) {
+						if (!land || r.position.y < land.position.y) land = r;
+					}
+				}
+				if (land) {
+					const ll = land.position.x;
+					const lr = land.position.x + land.size.x;
+					if (me.x < ll + 12.0) steer(ll + 25.0);
+					else if (me.x > lr - 12.0) steer(lr - 25.0);
+					else steer(clampf(opp.x, ll + 25.0, lr - 25.0));
+					return i;
+				}
+			}
+			return null;
+		}
+
+		// Rival más abajo y yo en una plataforma: bajar (atravesarla o caer por el borde)
+		if (h < -70.0 && me.on_ground) {
+			const idx = BotAI._platform_under(me);
+			if (idx > 0) {
+				if (dist <= 55.0) {
+					if (Math.random() < react) {
+						me.bot_drop_t = 1;
+						i.down = true;
+					}
+				} else {
+					steer(opp.x);
+				}
+				return i;
+			}
+		}
+		return null;
+	}
+
 	static decide_input(me, opp, difficulty = BotAI.Difficulty.MEDIO) {
 		const i = {
 			left: false, right: false, up: false, down: false,
@@ -133,6 +279,9 @@ export class BotAI {
 			i.jump = ((me.frame + 2) % mash_speed) === 0;
 			return i;
 		}
+
+		const nav = BotAI._nav(me, opp, difficulty);
+		if (nav) return nav;
 
 		me.bot_timer -= 1;
 		if (me.bot_timer <= 0) {

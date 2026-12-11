@@ -5,8 +5,8 @@ import {
 	isTouchDevice, isValidIntString, lerp, randfRange, randiRange, resPath,
 } from "./core.js";
 import { DiscordRPC } from "./discord_rpc.js";
-import { Duel3D } from "./duel3d.js?v=0.12.13";
-import { Fighter } from "./fighter.js?v=0.12.13";
+import { Duel3D } from "./duel3d.js?v=0.13.0";
+import { Fighter } from "./fighter.js?v=0.13.0";
 import {
 	ACTION_ORDER, DEFAULT_P1_KEYS, DEFAULT_P1_PAD, DEFAULT_P2_KEYS, DEFAULT_P2_PAD,
 	InputManager, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y,
@@ -17,14 +17,14 @@ import {
 	setMouseButton, setPhysicalKey,
 } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { NetworkUI } from "./network_ui.js?v=0.12.13";
-import { Renderer2D } from "./renderer2d.js?v=0.12.13";
+import { NetworkUI } from "./network_ui.js?v=0.13.0";
+import { Renderer2D } from "./renderer2d.js?v=0.13.0";
 import { StageData } from "./stage_data.js";
-import { TRAINING_DUMMY, TRAINING_OPTIONS } from "./training.js?v=0.12.13";
-import { TouchControls } from "./touch_controls.js?v=0.12.13";
-import { TypingKeyboard } from "./typing_keyboard.js?v=0.12.13";
-import { UIManager } from "./ui_manager.js?v=0.12.13";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.13";
+import { TRAINING_DUMMY, TRAINING_OPTIONS } from "./training.js?v=0.13.0";
+import { TouchControls } from "./touch_controls.js?v=0.13.0";
+import { TypingKeyboard } from "./typing_keyboard.js?v=0.13.0";
+import { UIManager } from "./ui_manager.js?v=0.13.0";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.13.0";
 
 const W = 1152.0;
 const H = 648.0;
@@ -327,6 +327,7 @@ class SuperCangrejosApp {
 		this.round_over = false;
 		this.over_timer = 0;
 		this.result_text = "";
+		this.result_idx = 0; // 0 revancha, 1 cambiar luchadores, 2 menú
 		// En online, tras el resultado se vuelve automáticamente a elegir personaje.
 		this.ONLINE_SELECT_RETURN_FRAMES = 240;
 		this.debug_boxes = false;
@@ -911,6 +912,14 @@ class SuperCangrejosApp {
 			}
 			return;
 		}
+		if (this.page === Page.FIGHT && this.round_over && this.over_timer > 60 && !NetworkManager.is_online && !this.training) {
+			const step = (dir === "up" || dir === "left") ? -1 : ((dir === "down" || dir === "right") ? 1 : 0);
+			if (step) {
+				this.result_idx = (this.result_idx + step + 3) % 3;
+				this._play_sfx(["menu_move"]);
+			}
+			return;
+		}
 		if (NetworkManager.is_online && (this.page === Page.SELECT || this.page === Page.STAGE_SELECT)) {
 			if (!NetworkManager.is_host) p_id = 2;
 			if (NetworkManager.is_host && p_id === 2) return;
@@ -1120,8 +1129,14 @@ class SuperCangrejosApp {
 					if (NetworkManager.is_online) {
 						if (NetworkManager.is_host) this._online_return_to_select();
 						else NetworkManager.send_message({ type: "request_select" });
-					} else {
+					} else if (this.training || this.result_idx === 0) {
+						this._play_sfx(["menu_select"]);
 						this._start_fight();
+					} else if (this.result_idx === 1) {
+						this._reset_fight_to_select();
+					} else {
+						this._play_sfx(["menu_back"]);
+						this._leave_to_menu();
 					}
 				}
 				break;
@@ -1487,6 +1502,7 @@ class SuperCangrejosApp {
 		this.round_over = false;
 		this.over_timer = 0;
 		this.result_text = "";
+		this.result_idx = 0;
 		this.last_state.clear();
 		this._client_input_queue = [];
 		this._yose_pulse = null;

@@ -1820,9 +1820,33 @@ button {
 	letter-spacing: 0.14em;
 }
 
-.ac-result-secondary:hover {
+.ac-result-secondary:hover,
+.ac-result-secondary.is-selected {
 	border-color: var(--ac-gold);
 	color: #fff8e8;
+}
+
+.ac-result-secondary.is-selected {
+	background: #21495a;
+}
+
+.ac-result-copy .ac-menu-primary:not(.is-selected) {
+	background: #b99c6c;
+	border-color: #d9c08c;
+}
+
+.ac-result-copy .ac-menu-primary.is-selected {
+	background: #ffe4b0;
+	transform: translateY(-2px);
+}
+
+.ac-result-hint {
+	display: block;
+	margin-top: 1.4cqh;
+	font-size: clamp(9px, 0.95cqw, 12px);
+	font-style: normal;
+	letter-spacing: 0.14em;
+	color: #748f95;
 }
 
 /* ==========================================================================
