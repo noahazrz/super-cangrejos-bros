@@ -1,9 +1,9 @@
 import { isValidIntString } from "./core.js";
-import { TRAINING_OPTIONS } from "./training.js?v=0.13.0";
-import { Fighter } from "./fighter.js?v=0.13.0";
+import { TRAINING_OPTIONS } from "./training.js?v=0.13.1";
+import { Fighter } from "./fighter.js?v=0.13.1";
 import { ACTION_LABELS, ACTION_ORDER } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.13.0";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.13.1";
 
 function esc(str) {
 	return String(str ?? "")
@@ -175,6 +175,18 @@ export class UIManager {
 		const key = String(c_name || "").toUpperCase();
 		if (key === "PUJU") return PUJU_URL;
 		return this.app.renderer.getPortraitUrl(key);
+	}
+
+	// Retrato SOLO para el menú de selección de personajes (HUD, VS y resultado no lo usan).
+	_selectPortraitUrl(c_name) {
+		if (String(c_name || "").toUpperCase() === "MADELINE") {
+			return `sprites/madeline/madeline_select.png?v=${APP_VERSION}`;
+		}
+		return this._portraitUrl(c_name);
+	}
+
+	_isPixelSelectChar(c_name) {
+		return String(c_name || "").toUpperCase() !== "MADELINE" && this._isPixelChar(c_name);
 	}
 
 	_isPixelChar(c_name) {
@@ -387,8 +399,8 @@ export class UIManager {
 				const cName = c.name;
 				const isPh = isValidIntString(cName);
 				const stats = Fighter.get_display_stats(cName);
-				const artUrl = this._portraitUrl(cName);
-				const isPixel = this._isPixelChar(cName);
+				const artUrl = this._selectPortraitUrl(cName);
+				const isPixel = this._isPixelSelectChar(cName);
 				const dispName = isPh ? `RANURA ${cName}` : Fighter.display_name(cName);
 				return `
 					<div class="ac-plinth ${isEnemy ? "enemy" : ""} ${locked ? "is-locked" : ""}">
@@ -464,8 +476,8 @@ export class UIManager {
 								const isPh = isValidIntString(c.name);
 								const isP1 = i === a.p1_idx;
 								const isP2 = i === a.p2_idx;
-								const port = this._portraitUrl(c.name);
-								const isPixel = this._isPixelChar(c.name);
+								const port = this._selectPortraitUrl(c.name);
+								const isPixel = this._isPixelSelectChar(c.name);
 								const cls = [
 									"ac-roster-tile",
 									isPh ? "locked" : "",
