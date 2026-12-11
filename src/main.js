@@ -1,12 +1,12 @@
 import { AudioManager } from "./audio_manager.js";
-import { BotAI } from "./bot_ai.js?v=0.13.13";
+import { BotAI } from "./bot_ai.js?v=0.13.15";
 import {
 	Color, PI, Rect2, TAU, Vector2, clamp,
 	isTouchDevice, isValidIntString, lerp, randfRange, randiRange, resPath,
 } from "./core.js";
 import { DiscordRPC } from "./discord_rpc.js";
-import { Duel3D } from "./duel3d.js?v=0.13.13";
-import { Fighter } from "./fighter.js?v=0.13.13";
+import { Duel3D } from "./duel3d.js?v=0.13.15";
+import { Fighter } from "./fighter.js?v=0.13.15";
 import {
 	ACTION_ORDER, DEFAULT_P1_KEYS, DEFAULT_P1_PAD, DEFAULT_P2_KEYS, DEFAULT_P2_PAD,
 	InputManager, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y,
@@ -17,14 +17,14 @@ import {
 	setMouseButton, setPhysicalKey,
 } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { NetworkUI } from "./network_ui.js?v=0.13.13";
-import { Renderer2D } from "./renderer2d.js?v=0.13.13";
+import { NetworkUI } from "./network_ui.js?v=0.13.15";
+import { Renderer2D } from "./renderer2d.js?v=0.13.15";
 import { StageData } from "./stage_data.js";
-import { TRAINING_DUMMY, TRAINING_OPTIONS } from "./training.js?v=0.13.13";
-import { TouchControls } from "./touch_controls.js?v=0.13.13";
-import { TypingKeyboard } from "./typing_keyboard.js?v=0.13.13";
-import { UIManager } from "./ui_manager.js?v=0.13.13";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.13.13";
+import { TRAINING_DUMMY, TRAINING_OPTIONS } from "./training.js?v=0.13.15";
+import { TouchControls } from "./touch_controls.js?v=0.13.15";
+import { TypingKeyboard } from "./typing_keyboard.js?v=0.13.15";
+import { UIManager } from "./ui_manager.js?v=0.13.15";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.13.15";
 
 const W = 1152.0;
 const H = 648.0;
@@ -643,7 +643,7 @@ class SuperCangrejosApp {
 		// Fraga: spear al hacer la patada aérea que impulsa (air_dash)
 		if ((f.fraga_spear_sfx | 0) > 0) {
 			f.fraga_spear_sfx = 0;
-			this._play_sfx(["fraga_spear"], 2.0);
+			this._play_sfx(["fraga_spear"], 4.0);
 		}
 		this.last_state.set(f, f.state);
 	}
@@ -715,10 +715,10 @@ class SuperCangrejosApp {
 		return 1;
 	}
 
-	_open_yose_keyboard() {
+	_open_yose_keyboard(mode = "attack") {
 		if (!this._is_yoseryago_active() || !this.yose_keyboard) return;
 		clearAllKeys();
-		this.yose_keyboard.open();
+		this.yose_keyboard.open(mode);
 	}
 
 	_tryOpenYoseKeyboard(code) {
@@ -729,8 +729,14 @@ class SuperCangrejosApp {
 		const attack = code === keys?.punch || code === keys?.kick ||
 			code === "KeyY" || code === "KeyU" || code === "KeyT" ||
 			code === "Enter" || code === "NumpadEnter";
-		if (!attack) return false;
-		this._open_yose_keyboard();
+		const ultimate = code === keys?.ultimate || code === "KeyI";
+		if (!attack && !ultimate) return false;
+		// Yoseryago: la ulti solo se escribe/lanzar en el chat especial (modo ulti)
+		if (ultimate) {
+			this._open_yose_keyboard("ulti");
+			return true;
+		}
+		this._open_yose_keyboard("attack");
 		// La Y abre el teclado y además cuenta como primera letra de YAGO/YOSER.
 		if (code === "KeyY" && this.yose_keyboard.isOpen) this.yose_keyboard._type("y");
 		return true;
@@ -738,6 +744,17 @@ class SuperCangrejosApp {
 
 	_trigger_yose_attack(kind) {
 		const player = this._yose_keyboard_player();
+		if (kind === "yoseryago") {
+			// Ulti de Yoseryago: solo desde este chat especial
+			const f = player === 1 ? this.p1 : this.p2;
+			if (f && this._yose_name(f) && f.ult_ready && f.ult_ready()) {
+				this._yose_pulse = { player, kind: "ultimate", ticks: 2 };
+				this._play_sfx(["yoseryago_boom"]);
+			} else {
+				this._toast?.("ULTI NO LISTA");
+			}
+			return;
+		}
 		this._yose_pulse = { player, kind: kind === "yoser" ? "kick" : "punch", ticks: 2 };
 		// Sonido de onda expansiva (las ondas de datos de Futaba).
 		this._play_sfx(["yoseryago_boom"]);
@@ -754,7 +771,11 @@ class SuperCangrejosApp {
 	_handleKeyPress(k, altPressed = false) {
 		if (this.page === Page.ONLINE_UI) return;
 		if (k === "YoseOpen") {
-			this._open_yose_keyboard();
+			this._open_yose_keyboard("attack");
+			return;
+		}
+		if (k === "YoseUltOpen") {
+			this._open_yose_keyboard("ulti");
 			return;
 		}
 
@@ -1348,6 +1369,13 @@ class SuperCangrejosApp {
 	_read_player_inputs(player_idx, keys_map, pad_map) {
 		const i = InputManager.read_player_inputs(player_idx, keys_map, pad_map);
 		i.grab = this._grab_held(player_idx);
+		// YOSERYAGO: la ulti solo se lanza por chat especial (escribir YOSERYAGO), no por botón directo
+		const f = (NetworkManager.is_online && !NetworkManager.is_host)
+			? this.p2
+			: (player_idx === 1 ? this.p1 : this.p2);
+		if (f && String(f.char_name || "").toUpperCase() === "YOSERYAGO") {
+			i.ultimate = false;
+		}
 		return i;
 	}
 

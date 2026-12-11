@@ -121,6 +121,7 @@ export class TouchControls {
 			case "diff": return "KeyC";
 			case "grab": return GRAB_KEY;
 			case "yose": return "YoseOpen";
+			case "yoseulti": return "YoseUltOpen";
 		}
 		const keys = this.mainApp && this.mainApp.p1_keys ? this.mainApp.p1_keys : {};
 		return keys[id] || DEF_KEYS[id] || "Space";
@@ -171,7 +172,7 @@ export class TouchControls {
 			if (isYose) {
 				out.push(this._b("yose", "ATACAR", 975, 505, 62, "ff5a36"));
 				out.push(this._b("jump", "SALTO", 1060, 600, 46, "2ecc71"));
-				out.push(this._b("ultimate", "ULTI", 900, 395, 40, "ffd166"));
+				out.push(this._b("yoseulti", "ULTI", 900, 395, 40, "ffd166"));
 				out.push(this._b("grab", "AGARRE", 1060, 360, 36, "e63946"));
 				out.push(this._b("pause", "II", 1100, 44, 28, "ffffff"));
 			} else {

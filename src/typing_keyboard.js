@@ -7,8 +7,9 @@ const ROWS = [
 ];
 
 const WORDS = {
-	yago: { kind: "yago", label: "¡YAGO! Estrella reina" },
-	yoser: { kind: "yoser", label: "¡YOSER! Líneas de sonido" },
+	yago: { kind: "yago", label: "¡YAGO! Estrella reina", mode: "attack" },
+	yoser: { kind: "yoser", label: "¡YOSER! Líneas de sonido", mode: "attack" },
+	yoseryago: { kind: "yoseryago", label: "¡YOSERYAGO! Ulti carnaval", mode: "ulti" },
 };
 
 export class TypingKeyboard {
@@ -16,8 +17,10 @@ export class TypingKeyboard {
 		this.app = app;
 		this.isOpen = false;
 		this.buffer = "";
+		this.mode = "attack"; // "attack" | "ulti"
 		this.root = null;
 		this.display = null;
+		this.subtitle = null;
 		this._build();
 	}
 
@@ -30,7 +33,7 @@ export class TypingKeyboard {
 			<div class="yose-kb-head">
 				<div>
 					<div class="yose-kb-title">YOSERYAGO</div>
-					<div class="yose-kb-sub">Escribe <b>YOSER</b> (línea horizontal) o <b>YAGO</b> (estrella reina)</div>
+					<div class="yose-kb-sub">Escribe <b>YOSER</b>, <b>YAGO</b> o <b>YOSERYAGO</b> (ulti)</div>
 				</div>
 				<button type="button" class="yose-kb-close" data-action="close" aria-label="Cerrar teclado">✕</button>
 			</div>
@@ -58,6 +61,7 @@ export class TypingKeyboard {
 		}
 
 		this.display = root.querySelector(".yose-kb-display");
+		this.subtitle = root.querySelector(".yose-kb-sub");
 		this.root = root;
 		this.app.uiRoot.appendChild(root);
 
@@ -103,9 +107,10 @@ export class TypingKeyboard {
 		if (this.app && this.app.audio) this.app.audio.unlock();
 	}
 
-	open() {
+	open(mode = "attack") {
 		if (!this.root || !this.app || this.app.page !== 3) return;
 		this.buffer = "";
+		this.mode = mode === "ulti" ? "ulti" : "attack";
 		this.isOpen = true;
 		this.root.setAttribute("aria-hidden", "false");
 		this.root.classList.add("is-open");
@@ -132,10 +137,10 @@ export class TypingKeyboard {
 	_type(ch) {
 		if (!this.isOpen) return;
 		if (this.display) this.display.classList.remove("is-bad");
-		this.buffer = (this.buffer + String(ch).toLowerCase()).slice(-8);
+		this.buffer = (this.buffer + String(ch).toLowerCase()).slice(-12);
 		this._update();
 		const word = WORDS[this.buffer];
-		if (word) this._commit(word);
+		if (word && word.mode === this.mode) this._commit(word);
 	}
 
 	_backspace() {
@@ -147,7 +152,7 @@ export class TypingKeyboard {
 	_submit() {
 		if (!this.isOpen) return;
 		const word = WORDS[this.buffer];
-		if (word) this._commit(word);
+		if (word && word.mode === this.mode) this._commit(word);
 		else this._reject();
 	}
 
@@ -171,8 +176,15 @@ export class TypingKeyboard {
 
 	_update() {
 		if (!this.display) return;
+		if (this.subtitle) {
+			this.subtitle.innerHTML = this.mode === "ulti"
+				? 'Escribe <b>YOSERYAGO</b> para lanzar la ULTI'
+				: 'Escribe <b>YOSER</b> (línea horizontal) o <b>YAGO</b> (estrella reina)';
+		}
 		if (this.buffer.length === 0) {
-			this.display.innerHTML = '<span class="yose-kb-ghost">YAGO / YOSER</span>';
+			this.display.innerHTML = this.mode === "ulti"
+				? '<span class="yose-kb-ghost">YOSERYAGO</span>'
+				: '<span class="yose-kb-ghost">YAGO / YOSER</span>';
 		} else {
 			this.display.textContent = this.buffer.toUpperCase();
 		}
