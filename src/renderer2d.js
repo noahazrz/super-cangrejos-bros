@@ -1,8 +1,8 @@
 import { Color, PI, Rect2, TAU, Vector2, clamp, isValidIntString, lerp } from "./core.js";
-import { Fighter } from "./fighter.js?v=0.12.4";
+import { Fighter } from "./fighter.js?v=0.12.5";
 import { InputManager } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.4";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.5";
 
 const FONT_FAMILY = '"Segoe UI", system-ui, -apple-system, sans-serif';
 
@@ -1146,7 +1146,7 @@ export class Renderer2D {
 		this._text("[W / S / Stick / D-Pad] Moverse     [ENTER / Botón A / Clic] Aceptar     [Mando: (+)] Reanudar", card_r.position.y + card_h - 18.0, 12, new Color(1, 1, 1, 0.5), card_r.position.x, card_r.size.x);
 	}
 
-	// Ancla de NOAH y su explosión en abanico hacia el lado en que se colocó.
+	// Ancla de NOAH y su explosión en abanico (an.dir).
 	_draw_anchors() {
 		for (const an of this.app.anchors) {
 			if (an.boom >= 0) {

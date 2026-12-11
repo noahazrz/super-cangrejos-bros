@@ -5,8 +5,8 @@ import {
 	isTouchDevice, isValidIntString, lerp, randfRange, randiRange, resPath,
 } from "./core.js";
 import { DiscordRPC } from "./discord_rpc.js";
-import { Duel3D } from "./duel3d.js?v=0.12.4";
-import { Fighter } from "./fighter.js?v=0.12.4";
+import { Duel3D } from "./duel3d.js?v=0.12.5";
+import { Fighter } from "./fighter.js?v=0.12.5";
 import {
 	ACTION_ORDER, DEFAULT_P1_KEYS, DEFAULT_P1_PAD, DEFAULT_P2_KEYS, DEFAULT_P2_PAD,
 	InputManager, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y,
@@ -17,13 +17,13 @@ import {
 	setMouseButton, setPhysicalKey,
 } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { NetworkUI } from "./network_ui.js?v=0.12.4";
-import { Renderer2D } from "./renderer2d.js?v=0.12.4";
+import { NetworkUI } from "./network_ui.js?v=0.12.5";
+import { Renderer2D } from "./renderer2d.js?v=0.12.5";
 import { StageData } from "./stage_data.js";
-import { TouchControls } from "./touch_controls.js?v=0.12.4";
-import { TypingKeyboard } from "./typing_keyboard.js?v=0.12.4";
-import { UIManager } from "./ui_manager.js?v=0.12.4";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.4";
+import { TouchControls } from "./touch_controls.js?v=0.12.5";
+import { TypingKeyboard } from "./typing_keyboard.js?v=0.12.5";
+import { UIManager } from "./ui_manager.js?v=0.12.5";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.5";
 
 const W = 1152.0;
 const H = 648.0;
@@ -1985,7 +1985,8 @@ class SuperCangrejosApp {
 		}
 	}
 
-	// NOAH: ancla de reaparición. Patada la coloca; patada abajo la carga y explota.
+	// NOAH: ancla de reaparición. Patada normal en el suelo la coloca;
+	// patada abajo cerca de ella la carga y explota hacia el lado contrario a NOAH.
 	_update_anchors() {
 		for (let i = this.anchors.length - 1; i >= 0; i--) {
 			const an = this.anchors[i];
@@ -1999,15 +2000,31 @@ class SuperCangrejosApp {
 				an.life -= 1;
 				if (an.life <= 0) this.anchors.splice(i, 1);
 			}
+			// El ancla se mueve con su plataforma
+			const r = this.active_platforms[an.p];
+			if (r && an.boom < 0) {
+				an.x = r.position.x + an.ox;
+				an.y = r.position.y;
+			}
 		}
 		[this.p1, this.p2].forEach((f, o) => {
 			const stance = f.kick_event;
 			f.kick_event = "";
 			if (!stance || this.round_over || f.char_name.toUpperCase() !== "NOAH") return;
 			const an = this.anchors.find((n) => n.o === o && n.boom < 0);
-			if (!an) {
-				this.anchors.push({ o, x: f.x + f.facing * 70.0, y: f.y, dir: f.facing, life: 300, fuse: -1, boom: -1 });
-			} else if (an.fuse < 0 && (stance === "crouch" || stance === "down" || stance === "air_down")) {
+			if (!an && stance === "stand") {
+				// Solo si delante hay suelo
+				const x = f.x + f.facing * 70.0;
+				const p = this.active_platforms.findIndex((r) => Math.abs(r.position.y - f.y) < 2.0 && x >= r.position.x && x <= r.end.x);
+				if (p < 0) return;
+				const r = this.active_platforms[p];
+				this.anchors.push({ o, x, y: r.position.y, p, ox: x - r.position.x, dir: f.facing, life: 300, fuse: -1, boom: -1 });
+			} else if (an && an.fuse < 0 && (stance === "crouch" || stance === "down" || stance === "air_down")) {
+				// Solo se detona estando cerca
+				if (Math.abs(f.x - an.x) > 100.0 || Math.abs(f.y - an.y) > 90.0) return;
+				// Explota hacia el lado contrario a donde está NOAH al activarlo
+				if (Math.abs(an.x - f.x) > 1.0) an.dir = an.x > f.x ? 1 : -1;
+				else an.dir = f.facing;
 				an.fuse = 12; // 0,2 s a 60 fps
 			}
 		});
@@ -2020,7 +2037,7 @@ class SuperCangrejosApp {
 		const d = an.o === 0 ? this.p2 : this.p1;
 		const dx = d.x - an.x;
 		const dist = Math.hypot(dx, (d.y - 45.0 * d.body_scale()) - (an.y - 28.0));
-		// Solo hacia el lado en el que se colocó
+		// Solo hacia el lado contrario al de activación
 		if (!d.can_be_hit() || dx * an.dir < -35.0) return;
 		// 30 % muy cerca (<= 50 px), bajando hasta 0 a 200 px
 		const k = clamp((200.0 - dist) / 150.0, 0.0, 1.0);
