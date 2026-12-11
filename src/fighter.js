@@ -50,8 +50,9 @@ export class Fighter {
 	static FRAGA_AIR_DASH_SPEED = 13.0;
 	static FRAGA_DIVE_SPEED = 17.0;
 	static FRAGA_DIVE_MIN_DMG = 5.0;   // caída muy corta
-	static FRAGA_DIVE_MAX_DMG = 40.0;  // caída desde muy alto
+	static FRAGA_DIVE_MAX_DMG = 140.0; // caída desde muy alto (x3,5)
 	static FRAGA_DIVE_MAX_FALL = 450.0; // px de caída para el daño máximo
+	static FRAGA_DIVE_DMG_EXP = 3.0;    // curva: cerca sigue haciendo poco, de lejos se dispara
 	static HCF_KICK_WINDOW = 7;
 
 	static mv(over) {

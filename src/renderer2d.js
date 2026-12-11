@@ -1,5 +1,5 @@
 import { Color, PI, Rect2, TAU, Vector2, clamp, isValidIntString, lerp } from "./core.js";
-import { Fighter } from "./fighter.js?v=0.13.17";
+import { Fighter } from "./fighter.js?v=0.13.18";
 import { InputManager } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
 import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.13.17";

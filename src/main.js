@@ -6,7 +6,7 @@ import {
 } from "./core.js";
 import { DiscordRPC } from "./discord_rpc.js";
 import { Duel3D } from "./duel3d.js?v=0.13.17";
-import { Fighter } from "./fighter.js?v=0.13.17";
+import { Fighter } from "./fighter.js?v=0.13.18";
 import {
 	ACTION_ORDER, DEFAULT_P1_KEYS, DEFAULT_P1_PAD, DEFAULT_P2_KEYS, DEFAULT_P2_PAD,
 	InputManager, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y,
@@ -2230,9 +2230,9 @@ class SuperCangrejosApp {
 					let atk = a.data();
 					const isDive = a.state === Fighter.St.KICK && a.stance === "air_dive";
 					if (isDive) {
-						// Daño según la altura de la que cae: cerca ≈ 5 %, muy alto ≈ 40 %
+						// Daño según la altura de la que cae: cerca ≈ 5 %, muy alto ≈ 140 % (curva exponencial)
 						const k = clamp((a.y - a.dive_start_y) / Fighter.FRAGA_DIVE_MAX_FALL, 0.0, 1.0);
-						atk = { ...atk, dmg: lerp(Fighter.FRAGA_DIVE_MIN_DMG, Fighter.FRAGA_DIVE_MAX_DMG, Math.pow(k, 1.5)), push: 4.0 + 6.0 * k };
+						atk = { ...atk, dmg: lerp(Fighter.FRAGA_DIVE_MIN_DMG, Fighter.FRAGA_DIVE_MAX_DMG, Math.pow(k, Fighter.FRAGA_DIVE_DMG_EXP)), push: 4.0 + 6.0 * k };
 					}
 					this._apply_hit(a, d, atk);
 					if (isDive) {
