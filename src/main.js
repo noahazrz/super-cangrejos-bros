@@ -5,8 +5,8 @@ import {
 	isTouchDevice, isValidIntString, lerp, randfRange, randiRange, resPath,
 } from "./core.js";
 import { DiscordRPC } from "./discord_rpc.js";
-import { Duel3D } from "./duel3d.js?v=0.12.7";
-import { Fighter } from "./fighter.js?v=0.12.7";
+import { Duel3D } from "./duel3d.js?v=0.12.8";
+import { Fighter } from "./fighter.js?v=0.12.8";
 import {
 	ACTION_ORDER, DEFAULT_P1_KEYS, DEFAULT_P1_PAD, DEFAULT_P2_KEYS, DEFAULT_P2_PAD,
 	InputManager, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y,
@@ -17,13 +17,13 @@ import {
 	setMouseButton, setPhysicalKey,
 } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { NetworkUI } from "./network_ui.js?v=0.12.7";
-import { Renderer2D } from "./renderer2d.js?v=0.12.7";
+import { NetworkUI } from "./network_ui.js?v=0.12.8";
+import { Renderer2D } from "./renderer2d.js?v=0.12.8";
 import { StageData } from "./stage_data.js";
-import { TouchControls } from "./touch_controls.js?v=0.12.7";
-import { TypingKeyboard } from "./typing_keyboard.js?v=0.12.7";
-import { UIManager } from "./ui_manager.js?v=0.12.7";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.7";
+import { TouchControls } from "./touch_controls.js?v=0.12.8";
+import { TypingKeyboard } from "./typing_keyboard.js?v=0.12.8";
+import { UIManager } from "./ui_manager.js?v=0.12.8";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.8";
 
 const W = 1152.0;
 const H = 648.0;
@@ -629,7 +629,7 @@ class SuperCangrejosApp {
 
 	_get_sprite_url(path) {
 		const rel = resPath(path);
-		return KNOWN_SPRITES.has(rel) ? rel : null;
+		return KNOWN_SPRITES.has(rel) ? `${rel}?v=${APP_VERSION}` : null;
 	}
 
 	_get_bg_url(path) {
