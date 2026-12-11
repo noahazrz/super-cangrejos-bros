@@ -1,6 +1,6 @@
 # Super Cangrejos Bros WEB — Control de versiones
 
-Versión actual: **0.13.6** — Alpha 0.13.6
+Versión actual: **0.13.8** — Alpha 0.13.8
 Última actualización: 2026-12-11
 
 La fuente de verdad para el código es `src/version.js` (`APP_VERSION`, `APP_VERSION_LABEL`, `APP_BUILD`).
@@ -25,6 +25,14 @@ La etiqueta visible en el menú principal usa `APP_VERSION_LABEL`.
 6. No borres entradas antiguas del historial.
 
 ## Historial
+
+### 0.13.8 — 2026-12-11
+- fix: voltear horizontalmente el sprite de Hollow Knight (idle/walk miraban al revés)
+
+
+### 0.13.7 — 2026-12-11
+- Fraga: sonido spear en patada aérea (air_dash) con 0.2s cooldown y sonido de mazo al conectar el picado (air_dive)
+
 
 ### 0.13.6 — 2026-12-11
 - Fraga: patada aérea propulsada y patada en picado con daño según altura

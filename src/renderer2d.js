@@ -1,8 +1,8 @@
 import { Color, PI, Rect2, TAU, Vector2, clamp, isValidIntString, lerp } from "./core.js";
-import { Fighter } from "./fighter.js?v=0.13.6";
+import { Fighter } from "./fighter.js?v=0.13.8";
 import { InputManager } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.13.6";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.13.8";
 
 const FONT_FAMILY = '"Segoe UI", system-ui, -apple-system, sans-serif';
 
@@ -1833,7 +1833,8 @@ export class Renderer2D {
 				trail.push({ origin, rot, d, squash, tex, rect, col: gCol, hairHex, hair: hairSnap, age: 0 });
 				if (trail.length > 6) trail.shift();
 			}
-			this._applyTransform(origin, rot, new Vector2(d, squash));
+			const drawD = f.is_hollowknight() ? -d : d;
+			this._applyTransform(origin, rot, new Vector2(drawD, squash));
 			const mod_color = is_hit ? new Color(1.0, 0.35, 0.35, 1.0) : Color.WHITE;
 			this._drawTextureRect(tex, rect, mod_color, is_madeline);
 			this._resetTransform();

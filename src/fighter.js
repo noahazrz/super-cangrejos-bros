@@ -495,6 +495,7 @@ export class Fighter {
 		this.stun = 0;
 		this.hit_flash = 0;
 		this.pogo_flash = 0;
+		this.fraga_air_cd = 0;
 		this.hit_slash_fx = 0;
 		this.hit_slash_fx_stance = "stand";
 		this.double_jump_fx = 0;
@@ -624,6 +625,7 @@ export class Fighter {
 		this.stun = 0;
 		this.hit_flash = 0;
 		this.pogo_flash = 0;
+		this.fraga_air_cd = 0;
 		this.hit_slash_fx = 0;
 		this.hit_slash_fx_stance = "stand";
 		this.double_jump_fx = 0;
@@ -1089,6 +1091,7 @@ export class Fighter {
 		if (this.invulnerable_timer > 0) this.invulnerable_timer -= 1;
 		if (this.hit_flash > 0) this.hit_flash -= 1;
 		if (this.pogo_flash > 0) this.pogo_flash -= 1;
+		if ((this.fraga_air_cd | 0) > 0) this.fraga_air_cd -= 1;
 		if (this.hit_slash_fx > 0) this.hit_slash_fx -= 1;
 		if (this.double_jump_fx > 0) this.double_jump_fx -= 1;
 		if (this.state !== St.HIT && this.stun > 0) this.stun = 0;
@@ -1331,8 +1334,15 @@ export class Fighter {
 				} else if (this.char_name.toUpperCase() === "FRAGA") {
 					// Patada en el aire: impulso hacia delante, o picado si pulsa abajo
 					if (p_kick) {
-						if (dirx !== 0) this.facing = dirx;
-						this._start_attack(St.KICK, this.inp.down ? "air_dive" : "air_dash");
+						if ((this.fraga_air_cd | 0) <= 0) {
+							if (dirx !== 0) this.facing = dirx;
+							const stance = this.inp.down ? "air_dive" : "air_dash";
+							this._start_attack(St.KICK, stance);
+							if (stance === "air_dash") {
+								this.fraga_air_cd = 12; // 0,2 s a 60 fps
+								this.fraga_spear_sfx = true;
+							}
+						}
 					}
 				} else if (!this.air_attacked) {
 					const upperName = this.char_name.toUpperCase();
