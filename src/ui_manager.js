@@ -1,9 +1,9 @@
 import { isValidIntString } from "./core.js";
-import { TRAINING_OPTIONS } from "./training.js?v=0.12.10";
-import { Fighter } from "./fighter.js?v=0.12.10";
+import { TRAINING_OPTIONS } from "./training.js?v=0.12.11";
+import { Fighter } from "./fighter.js?v=0.12.11";
 import { ACTION_LABELS, ACTION_ORDER } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.10";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.11";
 
 function esc(str) {
 	return String(str ?? "")
@@ -887,7 +887,7 @@ export class UIManager {
 				<button type="button" class="ac-text-button" data-train="${i}">
 					<span><kbd>${i + 1}</kbd> ${esc(o.label)}</span><b></b>
 				</button>
-			`).join("");
+			`).join("") + `<small>MANDO: SELECT abrir · A cambiar · B cerrar</small>`;
 			this._preventFocus(panel);
 			panel.querySelectorAll("[data-train]").forEach((btn) => {
 				btn.addEventListener("click", () => {
@@ -903,6 +903,7 @@ export class UIManager {
 		this._trainingPanel.querySelectorAll("[data-train] b").forEach((el, i) => {
 			const v = TRAINING_OPTIONS[i].value(a);
 			if (el.textContent !== v) el.textContent = v;
+			el.parentElement.classList.toggle("is-selected", i === a.training_focus);
 		});
 	}
 

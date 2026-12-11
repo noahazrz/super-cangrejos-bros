@@ -2489,3 +2489,13 @@ button {
 	font-size: clamp(10px, 1.05cqw, 14px);
 	color: #e6e6d7;
 }
+
+.ac-training-panel button.is-selected {
+	background: #d2b57d;
+	color: #102734;
+}
+
+.ac-training-panel small {
+	font-size: clamp(8px, 0.8cqw, 11px);
+	color: #a8c2c5;
+}

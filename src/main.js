@@ -5,8 +5,8 @@ import {
 	isTouchDevice, isValidIntString, lerp, randfRange, randiRange, resPath,
 } from "./core.js";
 import { DiscordRPC } from "./discord_rpc.js";
-import { Duel3D } from "./duel3d.js?v=0.12.10";
-import { Fighter } from "./fighter.js?v=0.12.10";
+import { Duel3D } from "./duel3d.js?v=0.12.11";
+import { Fighter } from "./fighter.js?v=0.12.11";
 import {
 	ACTION_ORDER, DEFAULT_P1_KEYS, DEFAULT_P1_PAD, DEFAULT_P2_KEYS, DEFAULT_P2_PAD,
 	InputManager, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y,
@@ -17,14 +17,14 @@ import {
 	setMouseButton, setPhysicalKey,
 } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { NetworkUI } from "./network_ui.js?v=0.12.10";
-import { Renderer2D } from "./renderer2d.js?v=0.12.10";
+import { NetworkUI } from "./network_ui.js?v=0.12.11";
+import { Renderer2D } from "./renderer2d.js?v=0.12.11";
 import { StageData } from "./stage_data.js";
-import { TRAINING_DUMMY, TRAINING_OPTIONS } from "./training.js?v=0.12.10";
-import { TouchControls } from "./touch_controls.js?v=0.12.10";
-import { TypingKeyboard } from "./typing_keyboard.js?v=0.12.10";
-import { UIManager } from "./ui_manager.js?v=0.12.10";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.10";
+import { TRAINING_DUMMY, TRAINING_OPTIONS } from "./training.js?v=0.12.11";
+import { TouchControls } from "./touch_controls.js?v=0.12.11";
+import { TypingKeyboard } from "./typing_keyboard.js?v=0.12.11";
+import { UIManager } from "./ui_manager.js?v=0.12.11";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.11";
 
 const W = 1152.0;
 const H = 648.0;
@@ -300,6 +300,7 @@ class SuperCangrejosApp {
 		this.mode_idx = 0;
 		this.vs_bot = true;
 		this.training = false;
+		this.training_focus = -1; // opción del panel elegida con mando (-1 = cerrado)
 		this.training_cfg = { dummy: 0, infinite_ult: false };
 		this.cpu_difficulty = 1;
 		this.CPU_DIFFICULTY_NAMES = ["FÁCIL", "MEDIO", "DIFÍCIL"];
@@ -832,6 +833,8 @@ class SuperCangrejosApp {
 						continue;
 					}
 
+					if (this.training && this.page === Page.FIGHT && this._training_pad_button(b)) continue;
+
 					switch (b) {
 						case JOY_BUTTON_DPAD_UP: this._on_nav(p_id, "up"); break;
 						case JOY_BUTTON_DPAD_DOWN: this._on_nav(p_id, "down"); break;
@@ -897,6 +900,15 @@ class SuperCangrejosApp {
 	}
 
 	_on_nav(p_id, dir) {
+		if (this.training && this.page === Page.FIGHT && this.training_focus >= 0) {
+			const step = dir === "up" ? -1 : (dir === "down" ? 1 : 0);
+			if (step) {
+				const n = TRAINING_OPTIONS.length;
+				this.training_focus = (this.training_focus + step + n) % n;
+				this._play_sfx(["menu_move"]);
+			}
+			return;
+		}
 		if (NetworkManager.is_online && (this.page === Page.SELECT || this.page === Page.STAGE_SELECT)) {
 			if (!NetworkManager.is_host) p_id = 2;
 			if (NetworkManager.is_host && p_id === 2) return;
@@ -1053,6 +1065,7 @@ class SuperCangrejosApp {
 					case 3:
 						// Entrenamiento: se elige como en VS CPU (luchador, muñeco y escenario)
 						this.training = true;
+						this.training_focus = -1;
 						this.vs_bot = true;
 						this._play_sfx(["menu_select"]);
 						this._enter_select();
@@ -1492,6 +1505,24 @@ class SuperCangrejosApp {
 		return true;
 	}
 
+	// SELECT abre/cierra el panel; abierto: cruceta o stick, A cambia, B cierra
+	_training_pad_button(b) {
+		if (b === JOY_BUTTON_BACK) {
+			this.training_focus = this.training_focus < 0 ? 0 : -1;
+			this._play_sfx(["menu_select"]);
+			return true;
+		}
+		if (this.training_focus < 0 || b === JOY_BUTTON_START) return false;
+		if (b === JOY_BUTTON_DPAD_UP) this._on_nav(1, "up");
+		else if (b === JOY_BUTTON_DPAD_DOWN) this._on_nav(1, "down");
+		else if (b === JOY_BUTTON_A) this._run_training_option(this.training_focus);
+		else if (b === JOY_BUTTON_B) {
+			this.training_focus = -1;
+			this._play_sfx(["menu_back"]);
+		}
+		return true;
+	}
+
 	_dummy_input() {
 		const mode = TRAINING_DUMMY[this.training_cfg.dummy];
 		if (mode === "CPU") return this._bot_input(this.p2, this.p1);
@@ -1583,6 +1614,8 @@ class SuperCangrejosApp {
 				this.p2.inp = this.training ? this._dummy_input()
 					: (this.vs_bot ? this._bot_input(this.p2, this.p1) : this._read_player_inputs(2, this.p2_keys, this.p2_pad));
 			}
+			// Con el panel de entrenamiento abierto el luchador no se mueve
+			if (this.training && this.training_focus >= 0) this.p1.inp = this._blank_input();
 			this._apply_yose_pulse(this.p1, 1);
 			if (!NetworkManager.is_online) this._apply_yose_pulse(this.p2, 2);
 		} else {
