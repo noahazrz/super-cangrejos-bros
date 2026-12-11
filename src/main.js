@@ -1,12 +1,12 @@
 import { AudioManager } from "./audio_manager.js";
-import { BotAI } from "./bot_ai.js?v=0.13.16";
+import { BotAI } from "./bot_ai.js?v=0.13.17";
 import {
 	Color, PI, Rect2, TAU, Vector2, clamp,
 	isTouchDevice, isValidIntString, lerp, randfRange, randiRange, resPath,
 } from "./core.js";
 import { DiscordRPC } from "./discord_rpc.js";
-import { Duel3D } from "./duel3d.js?v=0.13.16";
-import { Fighter } from "./fighter.js?v=0.13.16";
+import { Duel3D } from "./duel3d.js?v=0.13.17";
+import { Fighter } from "./fighter.js?v=0.13.17";
 import {
 	ACTION_ORDER, DEFAULT_P1_KEYS, DEFAULT_P1_PAD, DEFAULT_P2_KEYS, DEFAULT_P2_PAD,
 	InputManager, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y,
@@ -17,14 +17,14 @@ import {
 	setMouseButton, setPhysicalKey,
 } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { NetworkUI } from "./network_ui.js?v=0.13.16";
-import { Renderer2D } from "./renderer2d.js?v=0.13.16";
+import { NetworkUI } from "./network_ui.js?v=0.13.17";
+import { Renderer2D } from "./renderer2d.js?v=0.13.17";
 import { StageData } from "./stage_data.js";
-import { TRAINING_DUMMY, TRAINING_OPTIONS } from "./training.js?v=0.13.16";
-import { TouchControls } from "./touch_controls.js?v=0.13.16";
-import { TypingKeyboard } from "./typing_keyboard.js?v=0.13.16";
-import { UIManager } from "./ui_manager.js?v=0.13.16";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.13.16";
+import { TRAINING_DUMMY, TRAINING_OPTIONS } from "./training.js?v=0.13.17";
+import { TouchControls } from "./touch_controls.js?v=0.13.17";
+import { TypingKeyboard } from "./typing_keyboard.js?v=0.13.17";
+import { UIManager } from "./ui_manager.js?v=0.13.17";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.13.17";
 
 const W = 1152.0;
 const H = 648.0;
@@ -1702,6 +1702,7 @@ class SuperCangrejosApp {
 			this._collect_ultimates(this.p1);
 			this._collect_ultimates(this.p2);
 			this._update_ultimates();
+			this._resolve_moto_runover();
 			this._update_anchors();
 			this._resolve_hits();
 			this._resolve_grabs();
@@ -2853,6 +2854,31 @@ class SuperCangrejosApp {
 				owner.vy = 0.0;
 				this.ultimates_live.splice(i, 1);
 			}
+		}
+	}
+
+	// DARIA en modo moto: si su hitbox toca a otro personaje, lo atropella
+	_resolve_moto_runover() {
+		for (const [a, d] of [[this.p1, this.p2], [this.p2, this.p1]]) {
+			if (a.moto_timer <= 0 || a.char_name.toUpperCase() !== "DARIA") continue;
+			if ((a.moto_hit_cd | 0) > 0 || !d.can_be_hit()) continue;
+			if (!a.hurtbox().intersects(d.hurtbox())) continue;
+
+			a.moto_hit_cd = 45; // evita atropellar en todos los frames seguidos
+			d.damage_percent = clamp(d.damage_percent + 50.0, 0.0, 999.0);
+
+			const dir = d.x !== a.x ? Math.sign(d.x - a.x) : a.facing;
+			const pct = d.damage_percent;
+			const launch_mult = (0.65 + pct * 0.013 + pct * pct * 3.5e-5) / Math.max(d.weight, 0.4);
+			d.frame = 0;
+			d.on_ground = false;
+			d.state = Fighter.St.HIT;
+			d.stun = clamp(20 + pct * 0.08, 20.0, 40.0) | 0;
+			d.hit_flash = 12;
+			d.vx = dir * 9.0 * launch_mult;
+			d.vy = -10.0 * launch_mult;
+			this.hitstop = 8;
+			this._play_sfx(["daria_moto", ...this._fx_names(d, "hurt")]);
 		}
 	}
 

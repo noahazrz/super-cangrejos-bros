@@ -29,6 +29,7 @@ export class Fighter {
 	static GRAVITY_FALL = 0.5;
 	static GRAVITY = 0.65;
 	static BODY_W = 40.0;
+	static DARIA_MOTO_CD = 300; // 5 s a 60 fps entre motos lanzadas
 	// YOSERYAGO mide 2/3 de su tamaño original (un 33,33 % más pequeño).
 	static YOSE_SCALE = 2.0 / 3.0;
 	static PLAT_EDGE = 8.0;
@@ -503,6 +504,8 @@ export class Fighter {
 		this.fraga_dive_land_t = 0;
 		this.moto_timer = 0;
 		this.moto_throw = false;
+		this.moto_cd = 0;
+		this.moto_hit_cd = 0;
 		this.hit_slash_fx = 0;
 		this.hit_slash_fx_stance = "stand";
 		this.double_jump_fx = 0;
@@ -638,6 +641,8 @@ export class Fighter {
 		this.fraga_dive_land_t = 0;
 		this.moto_timer = 0;
 		this.moto_throw = false;
+		this.moto_cd = 0;
+		this.moto_hit_cd = 0;
 		this.hit_slash_fx = 0;
 		this.hit_slash_fx_stance = "stand";
 		this.double_jump_fx = 0;
@@ -962,6 +967,12 @@ export class Fighter {
 		this.command_facing = this.facing;
 	}
 
+	// DARIA no puede lanzar moto en cooldown ni mientras va en modo moto
+	_daria_moto_locked() {
+		if (this.char_name.toUpperCase() !== "DARIA") return false;
+		return this.moto_timer > 0 || (this.moto_cd | 0) > 0;
+	}
+
 	_start_attack(new_state, new_stance) {
 		if (new_state === Fighter.St.KICK) this.kick_event = new_stance;
 		this.state = new_state;
@@ -972,6 +983,7 @@ export class Fighter {
 		if (this.char_name.toUpperCase() === "DARIA" && new_state === Fighter.St.KICK) {
 			this.hit_done = true;
 			this.moto_throw = true;
+			this.moto_cd = Fighter.DARIA_MOTO_CD;
 		}
 		// Sonido spear para la patada aérea que impulsa a Fraga
 		if (this.char_name.toUpperCase() === "FRAGA" && new_state === Fighter.St.KICK && new_stance === "air_dash") {
@@ -1120,6 +1132,8 @@ export class Fighter {
 		if (this.ko_flash_timer > 0) this.ko_flash_timer -= 1;
 		if (this.buff_timer > 0) this.buff_timer -= 1;
 		if (this.moto_timer > 0) this.moto_timer -= 1;
+		if ((this.moto_cd | 0) > 0) this.moto_cd -= 1;
+		if ((this.moto_hit_cd | 0) > 0) this.moto_hit_cd -= 1;
 		if (this.debuff_timer > 0) {
 			this.debuff_timer -= 1;
 			if (this.debuff_timer % 60 === 0) {
@@ -1166,7 +1180,7 @@ export class Fighter {
 					this.dash_charges = this.max_dash_charges();
 					if (dirx !== 0) this.facing = dirx;
 					const upperName = this.char_name.toUpperCase();
-					const can_kick = upperName !== "PRIETO" && upperName !== "YELLOW" && upperName !== "MADELINE";
+					const can_kick = upperName !== "PRIETO" && upperName !== "YELLOW" && upperName !== "MADELINE" && !this._daria_moto_locked();
 					const atk = p_punch ? St.PUNCH : (p_kick && can_kick ? St.KICK : St.IDLE);
 
 					let can_drop = false;
@@ -1384,7 +1398,7 @@ export class Fighter {
 					}
 				} else if (!this.air_attacked) {
 					const upperName = this.char_name.toUpperCase();
-					const can_kick_air = upperName !== "PRIETO" && upperName !== "YELLOW" && upperName !== "MADELINE";
+					const can_kick_air = upperName !== "PRIETO" && upperName !== "YELLOW" && upperName !== "MADELINE" && !this._daria_moto_locked();
 					const air_atk = p_punch ? St.PUNCH : (p_kick && can_kick_air ? St.KICK : St.IDLE);
 					if (air_atk !== St.IDLE) {
 						if (dirx !== 0) this.facing = dirx;
