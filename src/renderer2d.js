@@ -1,8 +1,8 @@
 import { Color, PI, Rect2, TAU, Vector2, clamp, isValidIntString, lerp } from "./core.js";
-import { Fighter } from "./fighter.js?v=0.12.1";
+import { Fighter } from "./fighter.js?v=0.12.2";
 import { InputManager } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.1";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.2";
 
 const FONT_FAMILY = '"Segoe UI", system-ui, -apple-system, sans-serif';
 
@@ -41,6 +41,11 @@ const MADELINE_POSE_ANCHORS = {
 };
 
 const MADELINE_HAIR_SCALES = [0.78, 0.56, 0.38];
+
+// Altura de cada pose respecto a la de quieto (fotos recortadas al borde).
+const POSE_HEIGHTS = {
+	NOAH: { punch_up: 1.15, punch_down: 0.85, kick: 1.0 },
+};
 
 export class Renderer2D {
 	constructor(app) {
@@ -1731,6 +1736,9 @@ export class Renderer2D {
 				const idle_tex = this.app._get_sprite(`res://sprites/${char_file}/${char_file}_idle.png`);
 				if (idle_tex) h = baseH * this._texH(tex) / this._texH(idle_tex);
 			}
+
+			const poseH = POSE_HEIGHTS[f.char_name.toUpperCase()]?.[candUsed];
+			if (!procedural && poseH) h = baseH * poseH;
 
 			const w = this._texW(tex) * (h / this._texH(tex));
 			let rot = 0.0;

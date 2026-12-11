@@ -1,8 +1,8 @@
 import { isValidIntString } from "./core.js";
-import { Fighter } from "./fighter.js?v=0.12.1";
+import { Fighter } from "./fighter.js?v=0.12.2";
 import { ACTION_LABELS, ACTION_ORDER } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.1";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.2";
 
 function esc(str) {
 	return String(str ?? "")
