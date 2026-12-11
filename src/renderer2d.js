@@ -1,8 +1,8 @@
 import { Color, PI, Rect2, TAU, Vector2, clamp, isValidIntString, lerp } from "./core.js";
-import { Fighter } from "./fighter.js?v=0.12.3";
+import { Fighter } from "./fighter.js?v=0.12.4";
 import { InputManager } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.3";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.4";
 
 const FONT_FAMILY = '"Segoe UI", system-ui, -apple-system, sans-serif';
 
@@ -1150,16 +1150,21 @@ export class Renderer2D {
 	_draw_anchors() {
 		for (const an of this.app.anchors) {
 			if (an.boom >= 0) {
-				const t = an.boom / 24.0;
-				const alpha = clamp(1.0 - t, 0.0, 1.0);
-				for (let i = 0; i < 9; i++) {
-					const ang = (i - 4) * 0.28;
-					const r = 40.0 + t * (330.0 - Math.abs(i - 4) * 30.0);
-					const pos = new Vector2(an.x + an.dir * Math.cos(ang) * r, an.y - 28.0 + Math.sin(ang) * r * 0.7);
-					this._drawCircle(pos, 18.0 + t * 30.0, Color.fromHex("ff7b00").withAlpha(alpha * 0.8));
-					this._drawCircle(pos, 9.0 + t * 14.0, Color.fromHex("ffe066").withAlpha(alpha));
+				const part = this.app._get_sprite("res://sprites/noah/noah_particle.png");
+				if (!part) continue;
+				const t = clamp(an.boom / 24.0, 0.0, 1.0);
+				const spread = 1.0 - (1.0 - t) * (1.0 - t);
+				const col = Color.WHITE.withAlpha(clamp(2.0 - t * 2.0, 0.0, 1.0));
+				// 14 partículas en abanico, como mucho a 200 px (el alcance del daño)
+				for (let i = 0; i < 14; i++) {
+					const ang = (((i * 5) % 14) / 13.0 - 0.5) * 2.2;
+					const r = spread * (50.0 + ((i * 37) % 100) * 1.5);
+					const w = 26.0 + (i % 3) * 8.0;
+					const h = w * this._texH(part) / this._texW(part);
+					const x = an.x + an.dir * Math.cos(ang) * r;
+					const y = an.y - 28.0 + Math.sin(ang) * r * 0.7;
+					this._drawTextureRect(part, new Rect2(x - w * 0.5, y - h * 0.5, w, h), col);
 				}
-				this._drawCircle(new Vector2(an.x, an.y - 28.0), 30.0 + t * 50.0, new Color(1, 1, 1, alpha));
 				continue;
 			}
 			const name = an.fuse >= 0 ? "noah_anchor_charged" : "noah_anchor";

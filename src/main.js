@@ -5,8 +5,8 @@ import {
 	isTouchDevice, isValidIntString, lerp, randfRange, randiRange, resPath,
 } from "./core.js";
 import { DiscordRPC } from "./discord_rpc.js";
-import { Duel3D } from "./duel3d.js?v=0.12.3";
-import { Fighter } from "./fighter.js?v=0.12.3";
+import { Duel3D } from "./duel3d.js?v=0.12.4";
+import { Fighter } from "./fighter.js?v=0.12.4";
 import {
 	ACTION_ORDER, DEFAULT_P1_KEYS, DEFAULT_P1_PAD, DEFAULT_P2_KEYS, DEFAULT_P2_PAD,
 	InputManager, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y,
@@ -17,13 +17,13 @@ import {
 	setMouseButton, setPhysicalKey,
 } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { NetworkUI } from "./network_ui.js?v=0.12.3";
-import { Renderer2D } from "./renderer2d.js?v=0.12.3";
+import { NetworkUI } from "./network_ui.js?v=0.12.4";
+import { Renderer2D } from "./renderer2d.js?v=0.12.4";
 import { StageData } from "./stage_data.js";
-import { TouchControls } from "./touch_controls.js?v=0.12.3";
-import { TypingKeyboard } from "./typing_keyboard.js?v=0.12.3";
-import { UIManager } from "./ui_manager.js?v=0.12.3";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.3";
+import { TouchControls } from "./touch_controls.js?v=0.12.4";
+import { TypingKeyboard } from "./typing_keyboard.js?v=0.12.4";
+import { UIManager } from "./ui_manager.js?v=0.12.4";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.4";
 
 const W = 1152.0;
 const H = 648.0;
@@ -189,6 +189,7 @@ const KNOWN_SPRITES = new Set([
 	"sprites/noah/noah_anchor_charged.png",
 	"sprites/noah/noah_idle.png",
 	"sprites/noah/noah_kick.png",
+	"sprites/noah/noah_particle.png",
 	"sprites/noah/noah_punch_down.png",
 	"sprites/noah/noah_punch_up.png",
 	"sprites/noah/noah_walking_1.png",
@@ -374,6 +375,7 @@ class SuperCangrejosApp {
 		this._discord_update_menu();
 		this._get_sprite("res://sprites/noah/noah_anchor.png");
 		this._get_sprite("res://sprites/noah/noah_anchor_charged.png");
+		this._get_sprite("res://sprites/noah/noah_particle.png");
 		this._get_sprite("res://sprites/madeline/madeline_bangs_0.png");
 		this._get_sprite("res://sprites/madeline/madeline_bangs_1.png");
 		this._get_sprite("res://sprites/madeline/madeline_bangs_2.png");
@@ -1817,7 +1819,7 @@ class SuperCangrejosApp {
 		}
 		if (Array.isArray(m.an)) {
 			const booms = (list) => list.filter((n) => n.boom >= 0).length;
-			if (booms(m.an) > booms(this.anchors)) this._play_sfx(["yoseryago_boom"]);
+			if (booms(m.an) > booms(this.anchors)) this._play_sfx(["noah_tnt"]);
 			this.anchors = m.an;
 		}
 		if (Array.isArray(m.bl)) {
@@ -2013,15 +2015,15 @@ class SuperCangrejosApp {
 
 	_explode_anchor(an) {
 		an.boom = 0;
-		this._play_sfx(["yoseryago_boom"]);
+		this._play_sfx(["noah_tnt"]);
 		const a = an.o === 0 ? this.p1 : this.p2;
 		const d = an.o === 0 ? this.p2 : this.p1;
 		const dx = d.x - an.x;
 		const dist = Math.hypot(dx, (d.y - 45.0 * d.body_scale()) - (an.y - 28.0));
 		// Solo hacia el lado en el que se colocó
 		if (!d.can_be_hit() || dx * an.dir < -35.0) return;
-		// 30 % muy cerca (<= 70 px), bajando hasta 0 a 420 px
-		const k = clamp((420.0 - dist) / 350.0, 0.0, 1.0);
+		// 30 % muy cerca (<= 50 px), bajando hasta 0 a 200 px
+		const k = clamp((200.0 - dist) / 150.0, 0.0, 1.0);
 		if (k <= 0.0) return;
 		const dmg = 30.0 * k;
 		d.damage_percent += dmg;

@@ -18,6 +18,7 @@ const KNOWN_SOUNDS = new Map([
 	["kick", "sounds/kick.wav"],
 	["knockdown", "sounds/knockdown.wav"],
 	["ko", "sounds/ko.wav"],
+	["noah_tnt", "sounds/noah_tnt.mp3"],
 	["menu_back", "sounds/menu_back.wav"],
 	["menu_move", "sounds/menu_move.wav"],
 	["menu_select", "sounds/menu_select.wav"],
