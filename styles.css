@@ -2461,3 +2461,31 @@ button {
 	.yose-kb-key { min-height: 29px; font-size: 13px; }
 	.yose-kb-wide { min-height: 30px; }
 }
+
+/* Panel del modo entrenamiento */
+.ac-training-panel {
+	position: absolute;
+	right: 1.2cqw;
+	top: 24cqh;
+	display: flex;
+	flex-direction: column;
+	gap: 0.6cqh;
+	width: clamp(150px, 17cqw, 230px);
+	padding: 1cqh 0.8cqw;
+	background: rgba(16, 43, 55, 0.78);
+	border: 1px solid rgba(125, 173, 161, 0.3);
+	pointer-events: auto;
+}
+
+.ac-training-panel[hidden] {
+	display: none;
+}
+
+.ac-training-panel button {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 6px;
+	font-size: clamp(10px, 1.05cqw, 14px);
+	color: #e6e6d7;
+}

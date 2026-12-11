@@ -1,8 +1,8 @@
 import { Color, PI, Rect2, TAU, Vector2, clamp, isValidIntString, lerp } from "./core.js";
-import { Fighter } from "./fighter.js?v=0.12.9";
+import { Fighter } from "./fighter.js?v=0.12.10";
 import { InputManager } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.9";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.10";
 
 const FONT_FAMILY = '"Segoe UI", system-ui, -apple-system, sans-serif';
 
@@ -844,7 +844,7 @@ export class Renderer2D {
 		this._text("Super Cangrejos Bros", 148, 54, Color.fromHex("ffd166"), title_r.position.x, title_r.size.x);
 		this._draw_badge(new Rect2((a.W - 300.0) * 0.5, 158.0, 300.0, 20.0), `★ ${APP_VERSION_LABEL} ★`, Color.fromHex("00e5ff"), new Color(0, 0, 0, 0.7), Color.fromHex("00e5ff", 0.5), 11);
 
-		const opts = ["1 JUGADOR  (vs CPU)", "2 JUGADORES  (Local)", "MULTIJUGADOR ONLINE", "OPCIONES Y CONTROLES", "SALIR DEL JUEGO"];
+		const opts = ["1 JUGADOR  (vs CPU)", "2 JUGADORES  (Local)", "MULTIJUGADOR ONLINE", "ENTRENAMIENTO", "OPCIONES Y CONTROLES", "SALIR DEL JUEGO"];
 		const pulse = 0.5 + 0.5 * Math.sin(this._nowMs() * 0.007);
 		const btn_w = 440.0;
 		const btn_h = 48.0;

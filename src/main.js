@@ -5,8 +5,8 @@ import {
 	isTouchDevice, isValidIntString, lerp, randfRange, randiRange, resPath,
 } from "./core.js";
 import { DiscordRPC } from "./discord_rpc.js";
-import { Duel3D } from "./duel3d.js?v=0.12.9";
-import { Fighter } from "./fighter.js?v=0.12.9";
+import { Duel3D } from "./duel3d.js?v=0.12.10";
+import { Fighter } from "./fighter.js?v=0.12.10";
 import {
 	ACTION_ORDER, DEFAULT_P1_KEYS, DEFAULT_P1_PAD, DEFAULT_P2_KEYS, DEFAULT_P2_PAD,
 	InputManager, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y,
@@ -17,13 +17,14 @@ import {
 	setMouseButton, setPhysicalKey,
 } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { NetworkUI } from "./network_ui.js?v=0.12.9";
-import { Renderer2D } from "./renderer2d.js?v=0.12.9";
+import { NetworkUI } from "./network_ui.js?v=0.12.10";
+import { Renderer2D } from "./renderer2d.js?v=0.12.10";
 import { StageData } from "./stage_data.js";
-import { TouchControls } from "./touch_controls.js?v=0.12.9";
-import { TypingKeyboard } from "./typing_keyboard.js?v=0.12.9";
-import { UIManager } from "./ui_manager.js?v=0.12.9";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.9";
+import { TRAINING_DUMMY, TRAINING_OPTIONS } from "./training.js?v=0.12.10";
+import { TouchControls } from "./touch_controls.js?v=0.12.10";
+import { TypingKeyboard } from "./typing_keyboard.js?v=0.12.10";
+import { UIManager } from "./ui_manager.js?v=0.12.10";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.10";
 
 const W = 1152.0;
 const H = 648.0;
@@ -298,6 +299,8 @@ class SuperCangrejosApp {
 		this.previous_page = Page.MODE;
 		this.mode_idx = 0;
 		this.vs_bot = true;
+		this.training = false;
+		this.training_cfg = { dummy: 0, infinite_ult: false };
 		this.cpu_difficulty = 1;
 		this.CPU_DIFFICULTY_NAMES = ["FÁCIL", "MEDIO", "DIFÍCIL"];
 		this.CPU_DIFFICULTY_COLORS = [Color.fromHex("2ecc71"), Color.fromHex("ffd166"), Color.fromHex("ff4d6d")];
@@ -756,6 +759,10 @@ class SuperCangrejosApp {
 			return;
 		}
 
+		if (this.training && this.page === Page.FIGHT && k.startsWith("Digit")) {
+			if (this._run_training_option(Number(k.slice(5)) - 1)) return;
+		}
+
 		if (k === "F1") {
 			this.debug_boxes = !this.debug_boxes;
 			this._save_settings();
@@ -902,10 +909,10 @@ class SuperCangrejosApp {
 		switch (this.page) {
 			case Page.MODE:
 				if (dir === "up" || dir === "left") {
-					this.mode_idx = (this.mode_idx - 1 + 5) % 5;
+					this.mode_idx = (this.mode_idx - 1 + 6) % 6;
 					this._play_sfx(["menu_move"]);
 				} else if (dir === "down" || dir === "right") {
-					this.mode_idx = (this.mode_idx + 1) % 5;
+					this.mode_idx = (this.mode_idx + 1) % 6;
 					this._play_sfx(["menu_move"]);
 				}
 				break;
@@ -1023,16 +1030,19 @@ class SuperCangrejosApp {
 			case Page.MODE:
 				switch (this.mode_idx) {
 					case 0:
+						this.training = false;
 						this.vs_bot = true;
 						this._play_sfx(["menu_select"]);
 						this._enter_select();
 						break;
 					case 1:
+						this.training = false;
 						this.vs_bot = false;
 						this._play_sfx(["menu_select"]);
 						this._enter_select();
 						break;
 					case 2:
+						this.training = false;
 						this._play_sfx(["menu_select"]);
 						NetworkManager.wake_server();
 						this.page = Page.ONLINE_UI;
@@ -1041,13 +1051,20 @@ class SuperCangrejosApp {
 						this.network_ui.closed.connect(() => this._on_online_ui_closed());
 						break;
 					case 3:
+						// Entrenamiento: se elige como en VS CPU (luchador, muñeco y escenario)
+						this.training = true;
+						this.vs_bot = true;
+						this._play_sfx(["menu_select"]);
+						this._enter_select();
+						break;
+					case 4:
 						this.previous_page = Page.MODE;
 						this.page = Page.OPTIONS;
 						this.opt_tab = 0;
 						this.opt_row = 0;
 						this._play_sfx(["menu_select"]);
 						break;
-					case 4:
+					case 5:
 						this._quitBrowser();
 						break;
 				}
@@ -1429,6 +1446,7 @@ class SuperCangrejosApp {
 		this._sync_stage_platforms();
 		this.p1.label = "P1";
 		this.p2.label = this.vs_bot ? "CPU" : "P2";
+		if (this.training) this.p2.label = "MUÑECO";
 		if (NetworkManager.is_online) this.p2.label = "ONLINE";
 		this.p1.stocks = Fighter.MAX_STOCKS;
 		this.p2.stocks = Fighter.MAX_STOCKS;
@@ -1464,6 +1482,22 @@ class SuperCangrejosApp {
 		this.page = Page.FIGHT;
 		if (this.yose_keyboard) this.yose_keyboard.refreshLaunch();
 		this._discord_update_fight();
+	}
+
+	_run_training_option(i) {
+		const opt = TRAINING_OPTIONS[i];
+		if (!opt) return false;
+		opt.run(this);
+		this._play_sfx(["menu_move"]);
+		return true;
+	}
+
+	_dummy_input() {
+		const mode = TRAINING_DUMMY[this.training_cfg.dummy];
+		if (mode === "CPU") return this._bot_input(this.p2, this.p1);
+		const inp = this._blank_input();
+		if (mode === "SALTANDO") inp.jump = this.stage_tick % 60 < 8;
+		return inp;
 	}
 
 	_physicsTick(delta) {
@@ -1546,7 +1580,8 @@ class SuperCangrejosApp {
 				}
 			} else {
 				this.p1.inp = this._read_player_inputs(1, this.p1_keys, this.p1_pad);
-				this.p2.inp = this.vs_bot ? this._bot_input(this.p2, this.p1) : this._read_player_inputs(2, this.p2_keys, this.p2_pad);
+				this.p2.inp = this.training ? this._dummy_input()
+					: (this.vs_bot ? this._bot_input(this.p2, this.p1) : this._read_player_inputs(2, this.p2_keys, this.p2_pad));
 			}
 			this._apply_yose_pulse(this.p1, 1);
 			if (!NetworkManager.is_online) this._apply_yose_pulse(this.p2, 2);
@@ -1557,6 +1592,7 @@ class SuperCangrejosApp {
 
 		if (!NetworkManager.is_online || NetworkManager.is_host) {
 			this._step_stage_dynamics(fighting);
+			if (this.training && this.training_cfg.infinite_ult) this.p1.ult_charge = 100.0;
 			this.p1.tick(this.p2);
 			this.p2.tick(this.p1);
 			this._separate();
@@ -1586,7 +1622,7 @@ class SuperCangrejosApp {
 			if (NetworkManager.is_online && NetworkManager.is_host && this.over_timer > this.ONLINE_SELECT_RETURN_FRAMES) {
 				this._online_return_to_select();
 			}
-		} else if (fighting && (!NetworkManager.is_online || NetworkManager.is_host)) {
+		} else if (fighting && !this.training && (!NetworkManager.is_online || NetworkManager.is_host)) {
 			this.time_left -= 1;
 			if (this.time_left <= 0) this._end_round();
 		}
@@ -1938,7 +1974,7 @@ class SuperCangrejosApp {
 
 	_trigger_ko_blast(f) {
 		f.state = Fighter.St.KO;
-		f.stocks -= 1;
+		if (!this.training) f.stocks -= 1;
 		this._play_sfx(this._fx_names(f, "ko"));
 		this.hitstop = 15;
 		this.blast_effects.push({

@@ -1,8 +1,9 @@
 import { isValidIntString } from "./core.js";
-import { Fighter } from "./fighter.js?v=0.12.9";
+import { TRAINING_OPTIONS } from "./training.js?v=0.12.10";
+import { Fighter } from "./fighter.js?v=0.12.10";
 import { ACTION_LABELS, ACTION_ORDER } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.9";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.10";
 
 function esc(str) {
 	return String(str ?? "")
@@ -315,8 +316,9 @@ export class UIManager {
 				{ idx: "01", title: "1 JUGADOR (VS CPU)", sub: "Elige tu rival. Domina el escenario." },
 				{ idx: "02", title: "2 JUGADORES (LOCAL)", sub: "Combate local en el mismo dispositivo." },
 				{ idx: "03", title: "MULTIJUGADOR ONLINE", sub: "Crea una sala o únete con código." },
-				{ idx: "04", title: "OPCIONES Y CONTROLES", sub: "Teclado, mando, audio y dificultad." },
-				{ idx: "05", title: "SALIR DEL JUEGO", sub: "Cerrar ventana del navegador." },
+				{ idx: "04", title: "ENTRENAMIENTO", sub: "Practica sin tiempo ni vidas." },
+				{ idx: "05", title: "OPCIONES Y CONTROLES", sub: "Teclado, mando, audio y dificultad." },
+				{ idx: "06", title: "SALIR DEL JUEGO", sub: "Cerrar ventana del navegador." },
 			];
 
 			this.frontMenu.innerHTML = `
@@ -376,7 +378,7 @@ export class UIManager {
 		if (menuPage === P.SELECT) {
 			const isOnline = NetworkManager.is_online;
 			const isHost = NetworkManager.is_host;
-			const modeSub = isOnline ? "MULTIJUGADOR ONLINE" : (a.vs_bot ? "1 JUGADOR VS CPU" : "2 JUGADORES LOCAL");
+			const modeSub = isOnline ? "MULTIJUGADOR ONLINE" : a.training ? "ENTRENAMIENTO" : (a.vs_bot ? "1 JUGADOR VS CPU" : "2 JUGADORES LOCAL");
 			const p2Tag = isOnline ? (a.p2_locked ? "P2 ONLINE ★ LISTO" : "P2 ONLINE") : (a.vs_bot ? "CPU / RIVAL" : (a.p2_locked ? "P2 ★ LISTO" : "P2 / RIVAL"));
 			const p1Tag = a.p1_locked ? "P1 ★ LISTO" : "P1 / TU LUCHADOR";
 
@@ -782,25 +784,27 @@ export class UIManager {
 		this._applyPortraitImg(els.p2Portrait, p2Url, this._isPixelChar(p2.char_name));
 
 		els.p1Tag.textContent = "P1";
-		els.p2Tag.textContent = NetworkManager.is_online ? "P2" : (a.vs_bot ? "CPU" : "P2");
+		els.p2Tag.textContent = NetworkManager.is_online ? "P2" : a.training ? "MUÑECO" : (a.vs_bot ? "CPU" : "P2");
 
 		els.p1Name.textContent = Fighter.display_name(p1.char_name);
 		const p2Base = Fighter.display_name(p2.char_name);
-		els.p2Name.textContent = (!NetworkManager.is_online && a.vs_bot)
+		els.p2Name.textContent = (!NetworkManager.is_online && a.vs_bot && !a.training)
 			? `${p2Base} (${a.CPU_DIFFICULTY_NAMES[a.cpu_difficulty]})`
 			: p2Base;
 
 		this._syncFighterMeters(p1, els.p1Dmg, els.p1UltFill, els.p1UltTxt, els.p1Stocks);
 		this._syncFighterMeters(p2, els.p2Dmg, els.p2UltFill, els.p2UltTxt, els.p2Stocks);
 
+		this._syncTrainingPanel();
+
 		els.modeKicker.textContent = NetworkManager.is_online
 			? "COMBATE ONLINE"
-			: (a.vs_bot ? `VS CPU · ${a.CPU_DIFFICULTY_NAMES[a.cpu_difficulty]}` : "2P LOCAL");
+			: a.training ? "ENTRENAMIENTO" : (a.vs_bot ? `VS CPU · ${a.CPU_DIFFICULTY_NAMES[a.cpu_difficulty]}` : "2P LOCAL");
 
 		const totalSec = Math.max(0, Math.ceil(a.time_left / 60.0));
 		const mins = Math.floor(totalSec / 60);
 		const secs = totalSec % 60;
-		els.clock.textContent = `${mins}:${String(secs).padStart(2, "0")}`;
+		els.clock.textContent = a.training ? "∞" : `${mins}:${String(secs).padStart(2, "0")}`;
 		els.clock.classList.toggle("is-low", totalSec <= 30);
 
 		els.stageName.textContent = st.name;
@@ -871,6 +875,35 @@ export class UIManager {
 			els.bottomHud.hidden = false;
 			this._resultKey = "";
 		}
+	}
+
+	_syncTrainingPanel() {
+		const a = this.app;
+		if (!this._trainingPanel) {
+			const panel = document.createElement("aside");
+			panel.className = "ac-training-panel";
+			panel.setAttribute("aria-label", "Opciones de entrenamiento");
+			panel.innerHTML = `<span class="ac-eyebrow">ENTRENAMIENTO</span>` + TRAINING_OPTIONS.map((o, i) => `
+				<button type="button" class="ac-text-button" data-train="${i}">
+					<span><kbd>${i + 1}</kbd> ${esc(o.label)}</span><b></b>
+				</button>
+			`).join("");
+			this._preventFocus(panel);
+			panel.querySelectorAll("[data-train]").forEach((btn) => {
+				btn.addEventListener("click", () => {
+					a.audio.unlock();
+					if (a.page === a.Page.FIGHT) a._run_training_option(Number(btn.dataset.train));
+				});
+			});
+			this.combatHud.appendChild(panel);
+			this._trainingPanel = panel;
+		}
+		this._trainingPanel.hidden = !a.training;
+		if (!a.training) return;
+		this._trainingPanel.querySelectorAll("[data-train] b").forEach((el, i) => {
+			const v = TRAINING_OPTIONS[i].value(a);
+			if (el.textContent !== v) el.textContent = v;
+		});
 	}
 
 	_applyPortraitImg(imgEl, url, isPixel) {
