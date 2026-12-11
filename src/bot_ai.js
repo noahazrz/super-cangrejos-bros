@@ -172,6 +172,70 @@ export class BotAI {
 		return null;
 	}
 
+	// ---------- NOAH: colocar y detonar el ancla ----------
+	// `me.bot_anchor` lo rellena main.js con el ancla propia (o null).
+	// El ancla explota hacia el lado contrario a NOAH, así que NOAH debe quedar
+	// con el ancla entre él y el rival, a menos de ~100 px de ella, y pulsar abajo + patada.
+	static _noah_anchor(me, opp, difficulty) {
+		const St = Fighter.St;
+		if (!me.on_ground || (me.state !== St.IDLE && me.state !== St.WALK && me.state !== St.CROUCH)) return null;
+		if (!opp.can_be_hit()) return null;
+		const i = {
+			left: false, right: false, up: false, down: false,
+			jump: false, punch: false, kick: false, ultimate: false, grab: false,
+		};
+		const react = difficulty === BotAI.Difficulty.FACIL ? 0.25 : (difficulty === BotAI.Difficulty.MEDIO ? 0.6 : 1.0);
+		const toward = opp.x > me.x ? "right" : "left";
+		const dist = Math.abs(opp.x - me.x);
+		if ((me.bot_noah_cd | 0) > 0) me.bot_noah_cd -= 1;
+		const an = me.bot_anchor;
+
+		if (an) {
+			// Ancla ya en marcha (mecha encendida): dejarla explotar
+			if (an.fuse >= 0) return null;
+			const odx = opp.x - an.x;
+			// Rival lejos del ancla o pegado a NOAH: IA normal
+			if (Math.abs(odx) > 260.0 || dist < 70.0) return null;
+			const side = odx >= 0.0 ? 1 : -1;           // lado del rival respecto al ancla
+			const mdx = me.x - an.x;
+			const right_side = mdx * side < 0.0;         // NOAH al lado contrario del rival
+			const near = Math.abs(mdx) <= 85.0 && Math.abs(me.y - an.y) < 60.0;
+			const oy = (opp.y - 45.0 * opp.body_scale()) - (an.y - 28.0);
+			const od = Math.hypot(odx, oy);
+			if (right_side && near && od <= 115.0 && Math.abs(mdx) > 8.0) {
+				if ((me.bot_noah_cd | 0) <= 0 && Math.random() < react) {
+					i.down = true;
+					i.kick = true;
+					me.bot_noah_cd = 24;
+					return i;
+				}
+				return i; // esperar el momento con el rival ya en rango
+			}
+			// Colocarse al lado contrario del rival, a ~55 px del ancla
+			const tx = an.x - side * 55.0;
+			if (Math.abs(tx - me.x) > 10.0) i[tx > me.x ? "right" : "left"] = true;
+			return i;
+		}
+
+		// Sin ancla: colocarla delante de NOAH (queda entre él y el rival)
+		if ((me.bot_noah_cd | 0) > 0) return null;
+		if (dist < 110.0 || dist > 340.0 || Math.abs(opp.y - me.y) > 120.0) return null;
+		const chance = difficulty === BotAI.Difficulty.FACIL ? 0.01 : (difficulty === BotAI.Difficulty.MEDIO ? 0.04 : 0.12);
+		if (Math.random() >= chance) return null;
+		const facing_dir = opp.x > me.x ? 1 : -1;
+		if (me.facing !== facing_dir) {
+			i[toward] = true; // girarse hacia el rival primero
+			return i;
+		}
+		const x = me.x + me.facing * 70.0;
+		const ok = (me.platforms || []).some((r) => Math.abs(r.position.y - me.y) < 2.0 && x >= r.position.x && x <= r.end.x);
+		me.bot_noah_cd = ok ? 24 : 30;
+		if (!ok) return null;
+		i[toward] = true;
+		i.kick = true; // patada normal en el suelo: coloca el ancla
+		return i;
+	}
+
 	static decide_input(me, opp, difficulty = BotAI.Difficulty.MEDIO) {
 		const i = {
 			left: false, right: false, up: false, down: false,
@@ -282,6 +346,11 @@ export class BotAI {
 
 		const nav = BotAI._nav(me, opp, difficulty);
 		if (nav) return nav;
+
+		if (me.char_name.toUpperCase() === "NOAH") {
+			const noah = BotAI._noah_anchor(me, opp, difficulty);
+			if (noah) return noah;
+		}
 
 		me.bot_timer -= 1;
 		if (me.bot_timer <= 0) {
