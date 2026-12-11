@@ -5,8 +5,8 @@ import {
 	isTouchDevice, isValidIntString, lerp, randfRange, randiRange, resPath,
 } from "./core.js";
 import { DiscordRPC } from "./discord_rpc.js";
-import { Duel3D } from "./duel3d.js?v=0.12.2";
-import { Fighter } from "./fighter.js?v=0.12.2";
+import { Duel3D } from "./duel3d.js?v=0.12.3";
+import { Fighter } from "./fighter.js?v=0.12.3";
 import {
 	ACTION_ORDER, DEFAULT_P1_KEYS, DEFAULT_P1_PAD, DEFAULT_P2_KEYS, DEFAULT_P2_PAD,
 	InputManager, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y,
@@ -17,13 +17,13 @@ import {
 	setMouseButton, setPhysicalKey,
 } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { NetworkUI } from "./network_ui.js?v=0.12.2";
-import { Renderer2D } from "./renderer2d.js?v=0.12.2";
+import { NetworkUI } from "./network_ui.js?v=0.12.3";
+import { Renderer2D } from "./renderer2d.js?v=0.12.3";
 import { StageData } from "./stage_data.js";
-import { TouchControls } from "./touch_controls.js?v=0.12.2";
-import { TypingKeyboard } from "./typing_keyboard.js?v=0.12.2";
-import { UIManager } from "./ui_manager.js?v=0.12.2";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.2";
+import { TouchControls } from "./touch_controls.js?v=0.12.3";
+import { TypingKeyboard } from "./typing_keyboard.js?v=0.12.3";
+import { UIManager } from "./ui_manager.js?v=0.12.3";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.3";
 
 const W = 1152.0;
 const H = 648.0;
@@ -185,6 +185,8 @@ const KNOWN_SPRITES = new Set([
 	"sprites/hollowknight/hollowknight_walking_1.png",
 	"sprites/hollowknight/hollowknight_walking_2.png",
 	"sprites/hollowknight/hollowknight_walk.png",
+	"sprites/noah/noah_anchor.png",
+	"sprites/noah/noah_anchor_charged.png",
 	"sprites/noah/noah_idle.png",
 	"sprites/noah/noah_kick.png",
 	"sprites/noah/noah_punch_down.png",
@@ -330,6 +332,7 @@ class SuperCangrejosApp {
 		this._remote_duel_input = null;
 		this._remote_duel_input_at = 0;
 		this.blast_effects = [];
+		this.anchors = [];
 
 		this.cam_center = new Vector2(768.0, 432.0);
 		this.cam_zoom = 0.75;
@@ -369,6 +372,8 @@ class SuperCangrejosApp {
 		this._load_settings();
 		this.audio.setup();
 		this._discord_update_menu();
+		this._get_sprite("res://sprites/noah/noah_anchor.png");
+		this._get_sprite("res://sprites/noah/noah_anchor_charged.png");
 		this._get_sprite("res://sprites/madeline/madeline_bangs_0.png");
 		this._get_sprite("res://sprites/madeline/madeline_bangs_1.png");
 		this._get_sprite("res://sprites/madeline/madeline_bangs_2.png");
@@ -1333,6 +1338,7 @@ class SuperCangrejosApp {
 		this.carnaval = {};
 		this.hitstop = 0;
 		this.blast_effects.length = 0;
+		this.anchors = [];
 		if (this.p1) this.p1.release_grab();
 		if (this.p2) this.p2.release_grab();
 		this._play_sfx(["menu_back"]);
@@ -1436,6 +1442,7 @@ class SuperCangrejosApp {
 			this.duel_3d = null;
 		}
 		this.blast_effects.length = 0;
+		this.anchors = [];
 		this.hitstop = 0;
 		this.intro = 100;
 		this.time_left = ROUND_TIME;
@@ -1551,6 +1558,7 @@ class SuperCangrejosApp {
 			this._collect_ultimates(this.p1);
 			this._collect_ultimates(this.p2);
 			this._update_ultimates();
+			this._update_anchors();
 			this._resolve_hits();
 			this._resolve_grabs();
 			this._check_smash_blast_zones();
@@ -1738,6 +1746,7 @@ class SuperCangrejosApp {
 			ut: this._pack_undertale(),
 			cv: this._pack_carnaval(),
 			dl: this.duel_3d ? 1 : 0,
+			an: this.anchors,
 			d3: this.duel_3d ? this.duel_3d.snapshot() : null,
 			bl: this.blast_effects.map((b) => ({ x: b.pos.x, y: b.pos.y, o: b.col === this.p1.color ? 0 : 1, t: b.t })),
 		});
@@ -1805,6 +1814,11 @@ class SuperCangrejosApp {
 		}
 		if (Array.isArray(m.ul)) {
 			this.ultimates_live = m.ul.map((u) => ({ ...u, owner: fighters[u.o] }));
+		}
+		if (Array.isArray(m.an)) {
+			const booms = (list) => list.filter((n) => n.boom >= 0).length;
+			if (booms(m.an) > booms(this.anchors)) this._play_sfx(["yoseryago_boom"]);
+			this.anchors = m.an;
 		}
 		if (Array.isArray(m.bl)) {
 			this.blast_effects = m.bl.map((b) => ({ pos: new Vector2(b.x, b.y), col: fighters[b.o].color, t: b.t }));
@@ -1967,6 +1981,64 @@ class SuperCangrejosApp {
 			this.p1.x -= s * overlap * 0.5;
 			this.p2.x += s * overlap * 0.5;
 		}
+	}
+
+	// NOAH: ancla de reaparición. Patada la coloca; patada abajo la carga y explota.
+	_update_anchors() {
+		for (let i = this.anchors.length - 1; i >= 0; i--) {
+			const an = this.anchors[i];
+			if (an.boom >= 0) {
+				an.boom += 1;
+				if (an.boom > 24) this.anchors.splice(i, 1);
+			} else if (an.fuse >= 0) {
+				an.fuse -= 1;
+				if (an.fuse <= 0) this._explode_anchor(an);
+			} else {
+				an.life -= 1;
+				if (an.life <= 0) this.anchors.splice(i, 1);
+			}
+		}
+		[this.p1, this.p2].forEach((f, o) => {
+			const stance = f.kick_event;
+			f.kick_event = "";
+			if (!stance || this.round_over || f.char_name.toUpperCase() !== "NOAH") return;
+			const an = this.anchors.find((n) => n.o === o && n.boom < 0);
+			if (!an) {
+				this.anchors.push({ o, x: f.x + f.facing * 70.0, y: f.y, dir: f.facing, life: 300, fuse: -1, boom: -1 });
+			} else if (an.fuse < 0 && (stance === "crouch" || stance === "down" || stance === "air_down")) {
+				an.fuse = 12; // 0,2 s a 60 fps
+			}
+		});
+	}
+
+	_explode_anchor(an) {
+		an.boom = 0;
+		this._play_sfx(["yoseryago_boom"]);
+		const a = an.o === 0 ? this.p1 : this.p2;
+		const d = an.o === 0 ? this.p2 : this.p1;
+		const dx = d.x - an.x;
+		const dist = Math.hypot(dx, (d.y - 45.0 * d.body_scale()) - (an.y - 28.0));
+		// Solo hacia el lado en el que se colocó
+		if (!d.can_be_hit() || dx * an.dir < -35.0) return;
+		// 30 % muy cerca (<= 70 px), bajando hasta 0 a 420 px
+		const k = clamp((420.0 - dist) / 350.0, 0.0, 1.0);
+		if (k <= 0.0) return;
+		const dmg = 30.0 * k;
+		d.damage_percent += dmg;
+		d.hit_flash = 10;
+		a.add_ult_charge(dmg);
+		this.hitstop = 6;
+		this._play_sfx(this._fx_names(d, "hurt"));
+		if (d.has_armor() && dmg < 20.0) return;
+		if (d.state === Fighter.St.HOLD) d.release_grab();
+		const pct = d.damage_percent;
+		const launch = (0.65 + pct * 0.013 + pct * pct * 3.5e-5) / Math.max(d.weight, 0.4);
+		d.state = Fighter.St.HIT;
+		d.frame = 0;
+		d.on_ground = false;
+		d.stun = clamp(10.0 + pct * 0.12, 10.0, 32.0) | 0;
+		d.vx = an.dir * (4.0 + 8.0 * k) * launch;
+		d.vy = -(3.0 + 4.0 * k) * launch;
 	}
 
 	_resolve_hits() {

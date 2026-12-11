@@ -1,8 +1,8 @@
 import { Color, PI, Rect2, TAU, Vector2, clamp, isValidIntString, lerp } from "./core.js";
-import { Fighter } from "./fighter.js?v=0.12.2";
+import { Fighter } from "./fighter.js?v=0.12.3";
 import { InputManager } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.2";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.3";
 
 const FONT_FAMILY = '"Segoe UI", system-ui, -apple-system, sans-serif';
 
@@ -44,7 +44,7 @@ const MADELINE_HAIR_SCALES = [0.78, 0.56, 0.38];
 
 // Altura de cada pose respecto a la de quieto (fotos recortadas al borde).
 const POSE_HEIGHTS = {
-	NOAH: { punch_up: 1.15, punch_down: 0.85, kick: 1.0 },
+	NOAH: { punch_up: 1.06, punch_down: 1.0, kick: 1.0 },
 };
 
 export class Renderer2D {
@@ -1146,6 +1146,31 @@ export class Renderer2D {
 		this._text("[W / S / Stick / D-Pad] Moverse     [ENTER / Botón A / Clic] Aceptar     [Mando: (+)] Reanudar", card_r.position.y + card_h - 18.0, 12, new Color(1, 1, 1, 0.5), card_r.position.x, card_r.size.x);
 	}
 
+	// Ancla de NOAH y su explosión en abanico hacia el lado en que se colocó.
+	_draw_anchors() {
+		for (const an of this.app.anchors) {
+			if (an.boom >= 0) {
+				const t = an.boom / 24.0;
+				const alpha = clamp(1.0 - t, 0.0, 1.0);
+				for (let i = 0; i < 9; i++) {
+					const ang = (i - 4) * 0.28;
+					const r = 40.0 + t * (330.0 - Math.abs(i - 4) * 30.0);
+					const pos = new Vector2(an.x + an.dir * Math.cos(ang) * r, an.y - 28.0 + Math.sin(ang) * r * 0.7);
+					this._drawCircle(pos, 18.0 + t * 30.0, Color.fromHex("ff7b00").withAlpha(alpha * 0.8));
+					this._drawCircle(pos, 9.0 + t * 14.0, Color.fromHex("ffe066").withAlpha(alpha));
+				}
+				this._drawCircle(new Vector2(an.x, an.y - 28.0), 30.0 + t * 50.0, new Color(1, 1, 1, alpha));
+				continue;
+			}
+			const name = an.fuse >= 0 ? "noah_anchor_charged" : "noah_anchor";
+			const tex = this.app._get_sprite(`res://sprites/noah/${name}.png`);
+			if (!tex) continue;
+			const w = 56.0;
+			const h = w * this._texH(tex) / this._texW(tex);
+			this._drawTextureRect(tex, new Rect2(an.x - w * 0.5, an.y - h, w, h), Color.WHITE, true);
+		}
+	}
+
 	_draw_fight() {
 		const a = this.app;
 		if (a.duel_3d && a.page === a.Page.FIGHT) {
@@ -1156,6 +1181,7 @@ export class Renderer2D {
 		a.world_mode = true;
 		this._resetTransform();
 		this._draw_world_stage();
+		this._draw_anchors();
 		this._draw_fighter(a.p2);
 		this._draw_fighter(a.p1);
 		this._draw_nail_swing_fx(a.p2);

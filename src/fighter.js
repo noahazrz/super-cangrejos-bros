@@ -939,6 +939,7 @@ export class Fighter {
 	}
 
 	_start_attack(new_state, new_stance) {
+		if (new_state === Fighter.St.KICK) this.kick_event = new_stance;
 		this.state = new_state;
 		this.stance = new_stance;
 		this.frame = 0;
