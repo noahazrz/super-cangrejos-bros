@@ -1,8 +1,8 @@
 import { Color, PI, Rect2, TAU, Vector2, clamp, isValidIntString, lerp } from "./core.js";
-import { Fighter } from "./fighter.js?v=0.12.11";
+import { Fighter } from "./fighter.js?v=0.12.12";
 import { InputManager } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.11";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.12";
 
 const FONT_FAMILY = '"Segoe UI", system-ui, -apple-system, sans-serif';
 
@@ -1478,7 +1478,7 @@ export class Renderer2D {
 			out.push("walk");
 		}
 		// NOAH: segundo frame de la patada normal, justo antes de colocar el ancla
-		if (f.char_name.toUpperCase() === "NOAH" && f.state === Fighter.St.KICK && f.stance === "stand" && f.frame >= f.data().startup) {
+		if (f.char_name.toUpperCase() === "NOAH" && f.state === Fighter.St.KICK && ["stand", "air", "air_side"].includes(f.stance) && f.frame >= f.data().startup) {
 			out.push("kick_2");
 		}
 		// NOAH: patada abajo (la que detona el ancla), un solo frame

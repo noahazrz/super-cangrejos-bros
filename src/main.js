@@ -5,8 +5,8 @@ import {
 	isTouchDevice, isValidIntString, lerp, randfRange, randiRange, resPath,
 } from "./core.js";
 import { DiscordRPC } from "./discord_rpc.js";
-import { Duel3D } from "./duel3d.js?v=0.12.11";
-import { Fighter } from "./fighter.js?v=0.12.11";
+import { Duel3D } from "./duel3d.js?v=0.12.12";
+import { Fighter } from "./fighter.js?v=0.12.12";
 import {
 	ACTION_ORDER, DEFAULT_P1_KEYS, DEFAULT_P1_PAD, DEFAULT_P2_KEYS, DEFAULT_P2_PAD,
 	InputManager, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y,
@@ -17,14 +17,14 @@ import {
 	setMouseButton, setPhysicalKey,
 } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { NetworkUI } from "./network_ui.js?v=0.12.11";
-import { Renderer2D } from "./renderer2d.js?v=0.12.11";
+import { NetworkUI } from "./network_ui.js?v=0.12.12";
+import { Renderer2D } from "./renderer2d.js?v=0.12.12";
 import { StageData } from "./stage_data.js";
-import { TRAINING_DUMMY, TRAINING_OPTIONS } from "./training.js?v=0.12.11";
-import { TouchControls } from "./touch_controls.js?v=0.12.11";
-import { TypingKeyboard } from "./typing_keyboard.js?v=0.12.11";
-import { UIManager } from "./ui_manager.js?v=0.12.11";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.11";
+import { TRAINING_DUMMY, TRAINING_OPTIONS } from "./training.js?v=0.12.12";
+import { TouchControls } from "./touch_controls.js?v=0.12.12";
+import { TypingKeyboard } from "./typing_keyboard.js?v=0.12.12";
+import { UIManager } from "./ui_manager.js?v=0.12.12";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.12";
 
 const W = 1152.0;
 const H = 648.0;
@@ -2082,25 +2082,27 @@ class SuperCangrejosApp {
 		[this.p1, this.p2].forEach((f, o) => {
 			const stance = f.kick_event;
 			if (!stance) return;
-			// La patada normal coloca el ancla al acabar el segundo frame
-			if (stance === "stand" && f.char_name.toUpperCase() === "NOAH" && f.state === Fighter.St.KICK && f.stance === "stand") {
+			// La patada normal (suelo o aire) coloca el ancla al acabar el segundo frame
+			const air = stance === "air" || stance === "air_side";
+			const places = stance === "stand" || air;
+			if (places && f.state === Fighter.St.KICK && f.stance === stance) {
 				const dt = f.data();
 				if (f.frame < dt.startup + dt.active) return;
-			} else if (stance === "stand" && f.state !== Fighter.St.KICK) {
-				// Patada interrumpida: no se coloca
+			} else if (places && !(air && f.on_ground && f.state === Fighter.St.IDLE)) {
+				// Patada interrumpida: no se coloca (aterrizar no la interrumpe)
 				f.kick_event = "";
 				return;
 			}
 			f.kick_event = "";
 			if (this.round_over || f.char_name.toUpperCase() !== "NOAH") return;
 			const an = this.anchors.find((n) => n.o === o && n.boom < 0);
-			if (!an && stance === "stand") {
-				// Solo si delante hay suelo
+			if (!an && places) {
+				// En el suelo solo si delante hay suelo; en el aire se queda flotando
 				const x = f.x + f.facing * 70.0;
 				const p = this.active_platforms.findIndex((r) => Math.abs(r.position.y - f.y) < 2.0 && x >= r.position.x && x <= r.end.x);
-				if (p < 0) return;
+				if (p < 0 && f.on_ground) return;
 				const r = this.active_platforms[p];
-				this.anchors.push({ o, x, y: r.position.y, p, ox: x - r.position.x, dir: f.facing, life: 300, fuse: -1, boom: -1 });
+				this.anchors.push({ o, x, y: r ? r.position.y : f.y, p, ox: r ? x - r.position.x : 0, dir: f.facing, life: 300, fuse: -1, boom: -1 });
 			} else if (an && an.fuse < 0 && (stance === "crouch" || stance === "down" || stance === "air_down")) {
 				// Solo se detona estando cerca
 				if (Math.abs(f.x - an.x) > 100.0 || Math.abs(f.y - an.y) > 90.0) return;

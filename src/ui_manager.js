@@ -1,9 +1,9 @@
 import { isValidIntString } from "./core.js";
-import { TRAINING_OPTIONS } from "./training.js?v=0.12.11";
-import { Fighter } from "./fighter.js?v=0.12.11";
+import { TRAINING_OPTIONS } from "./training.js?v=0.12.12";
+import { Fighter } from "./fighter.js?v=0.12.12";
 import { ACTION_LABELS, ACTION_ORDER } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.11";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.12";
 
 function esc(str) {
 	return String(str ?? "")
