@@ -5,8 +5,8 @@ import {
 	isTouchDevice, isValidIntString, lerp, randfRange, randiRange, resPath,
 } from "./core.js";
 import { DiscordRPC } from "./discord_rpc.js";
-import { Duel3D } from "./duel3d.js?v=0.12.12";
-import { Fighter } from "./fighter.js?v=0.12.12";
+import { Duel3D } from "./duel3d.js?v=0.12.13";
+import { Fighter } from "./fighter.js?v=0.12.13";
 import {
 	ACTION_ORDER, DEFAULT_P1_KEYS, DEFAULT_P1_PAD, DEFAULT_P2_KEYS, DEFAULT_P2_PAD,
 	InputManager, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y,
@@ -17,14 +17,14 @@ import {
 	setMouseButton, setPhysicalKey,
 } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { NetworkUI } from "./network_ui.js?v=0.12.12";
-import { Renderer2D } from "./renderer2d.js?v=0.12.12";
+import { NetworkUI } from "./network_ui.js?v=0.12.13";
+import { Renderer2D } from "./renderer2d.js?v=0.12.13";
 import { StageData } from "./stage_data.js";
-import { TRAINING_DUMMY, TRAINING_OPTIONS } from "./training.js?v=0.12.12";
-import { TouchControls } from "./touch_controls.js?v=0.12.12";
-import { TypingKeyboard } from "./typing_keyboard.js?v=0.12.12";
-import { UIManager } from "./ui_manager.js?v=0.12.12";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.12";
+import { TRAINING_DUMMY, TRAINING_OPTIONS } from "./training.js?v=0.12.13";
+import { TouchControls } from "./touch_controls.js?v=0.12.13";
+import { TypingKeyboard } from "./typing_keyboard.js?v=0.12.13";
+import { UIManager } from "./ui_manager.js?v=0.12.13";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.13";
 
 const W = 1152.0;
 const H = 648.0;
@@ -383,6 +383,8 @@ class SuperCangrejosApp {
 		this._get_sprite("res://sprites/noah/noah_anchor.png");
 		this._get_sprite("res://sprites/noah/noah_anchor_charged.png");
 		this._get_sprite("res://sprites/noah/noah_particle.png");
+		// Vacas de la ulti de ALBA (2 MB): cargadas de antemano para que no salgan como bloques
+		this._get_sprite("res://sprites/ultimates/cow.png");
 		this._get_sprite("res://sprites/madeline/madeline_bangs_0.png");
 		this._get_sprite("res://sprites/madeline/madeline_bangs_1.png");
 		this._get_sprite("res://sprites/madeline/madeline_bangs_2.png");

@@ -1,6 +1,6 @@
 # Super Cangrejos Bros WEB — Control de versiones
 
-Versión actual: **0.12.12** — Alpha 0.12.12
+Versión actual: **0.12.13** — Alpha 0.12.13
 Última actualización: 2026-12-11
 
 La fuente de verdad para el código es `src/version.js` (`APP_VERSION`, `APP_VERSION_LABEL`, `APP_BUILD`).
@@ -25,6 +25,10 @@ La etiqueta visible en el menú principal usa `APP_VERSION_LABEL`.
 6. No borres entradas antiguas del historial.
 
 ## Historial
+
+### 0.12.13 — 2026-12-11
+- ALBA: precargar las vacas de la ulti
+
 
 ### 0.12.12 — 2026-12-11
 - NOAH: ancla también en el aire
