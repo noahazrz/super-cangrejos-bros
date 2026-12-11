@@ -106,6 +106,33 @@ export class StageData {
 				new Rect2(1010, 515, 250, 12),
 			],
 		},
+
+		{
+			id: "olot", name: "OLOT", location: "Girona",
+			sub: "Plaça Major y Volcanes de la Garrotxa", desc: "Corazón de Olot suspendido entre volcanes y arcadas.",
+			mechanic: "PLAZA CATALANA · 3 PLAT.",
+			image: "res://backgrounds/olot.jpg", color: Color.fromHex("7cb342"),
+			main_stage: new Rect2(320, 600, 896, 28),
+			platforms: [
+				new Rect2(320, 600, 896, 28),
+				new Rect2(360, 485, 210, 12),
+				new Rect2(966, 485, 210, 12),
+				new Rect2(658, 370, 220, 12),
+			],
+		},
+
+		{
+			id: "barcelona", name: "BARCELONA", location: "Catalunya",
+			sub: "Skyline de Barcelona desde Montjuïc", desc: "Panorámica de la ciudad condal flotando sobre el Mediterráneo.",
+			mechanic: "TERRAZA URBANA · 2 PLAT.",
+			image: "res://backgrounds/barcelona.jpg", color: Color.fromHex("f4a261"),
+			main_stage: new Rect2(320, 600, 896, 28),
+			platforms: [
+				new Rect2(320, 600, 896, 28),
+				new Rect2(350, 485, 220, 12),
+				new Rect2(966, 485, 220, 12),
+			],
+		},
 		{
 			id: "sonia", name: "SONIA", location: "Zona Nocturna",
 			sub: "Terraza Electrónica Neon Sky", desc: "Rooftop psicodélico de luces de neón y sintetizadores en las alturas.",

@@ -1,12 +1,12 @@
 import { AudioManager } from "./audio_manager.js";
-import { BotAI } from "./bot_ai.js?v=0.13.8";
+import { BotAI } from "./bot_ai.js?v=0.13.10";
 import {
 	Color, PI, Rect2, TAU, Vector2, clamp,
 	isTouchDevice, isValidIntString, lerp, randfRange, randiRange, resPath,
 } from "./core.js";
 import { DiscordRPC } from "./discord_rpc.js";
-import { Duel3D } from "./duel3d.js?v=0.13.8";
-import { Fighter } from "./fighter.js?v=0.13.8";
+import { Duel3D } from "./duel3d.js?v=0.13.10";
+import { Fighter } from "./fighter.js?v=0.13.10";
 import {
 	ACTION_ORDER, DEFAULT_P1_KEYS, DEFAULT_P1_PAD, DEFAULT_P2_KEYS, DEFAULT_P2_PAD,
 	InputManager, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y,
@@ -17,14 +17,14 @@ import {
 	setMouseButton, setPhysicalKey,
 } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { NetworkUI } from "./network_ui.js?v=0.13.8";
-import { Renderer2D } from "./renderer2d.js?v=0.13.8";
+import { NetworkUI } from "./network_ui.js?v=0.13.10";
+import { Renderer2D } from "./renderer2d.js?v=0.13.10";
 import { StageData } from "./stage_data.js";
-import { TRAINING_DUMMY, TRAINING_OPTIONS } from "./training.js?v=0.13.8";
-import { TouchControls } from "./touch_controls.js?v=0.13.8";
-import { TypingKeyboard } from "./typing_keyboard.js?v=0.13.8";
-import { UIManager } from "./ui_manager.js?v=0.13.8";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.13.8";
+import { TRAINING_DUMMY, TRAINING_OPTIONS } from "./training.js?v=0.13.10";
+import { TouchControls } from "./touch_controls.js?v=0.13.10";
+import { TypingKeyboard } from "./typing_keyboard.js?v=0.13.10";
+import { UIManager } from "./ui_manager.js?v=0.13.10";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.13.10";
 
 const W = 1152.0;
 const H = 648.0;
@@ -227,6 +227,7 @@ const KNOWN_SPRITES = new Set([
 
 const KNOWN_BACKGROUNDS = new Map([
 	["aviles", "backgrounds/aviles.png"],
+	["barcelona", "backgrounds/barcelona.jpg"],
 	["bosque", "backgrounds/bosque.png"],
 	["cacho", "backgrounds/cacho.jpg"],
 	["candas", "backgrounds/candas.jpg"],
@@ -242,6 +243,7 @@ const KNOWN_BACKGROUNDS = new Map([
 	["las_vegas", "backgrounds/las_vegas.jpg"],
 	["llaranes", "backgrounds/llaranes.jpg"],
 	["mondstadt", "backgrounds/mondstadt.jpg"],
+	["olot", "backgrounds/olot.jpg"],
 	["oviedo", "backgrounds/oviedo.jpg"],
 	["oviedo_bares", "backgrounds/oviedo_bares.jpg"],
 	["sonia", "backgrounds/sonia.png"],
