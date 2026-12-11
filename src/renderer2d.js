@@ -1,8 +1,8 @@
 import { Color, PI, Rect2, TAU, Vector2, clamp, isValidIntString, lerp } from "./core.js";
-import { Fighter } from "./fighter.js?v=0.12.8";
+import { Fighter } from "./fighter.js?v=0.12.9";
 import { InputManager } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.8";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.9";
 
 const FONT_FAMILY = '"Segoe UI", system-ui, -apple-system, sans-serif';
 
@@ -44,7 +44,7 @@ const MADELINE_HAIR_SCALES = [0.78, 0.56, 0.38];
 
 // Altura de cada pose respecto a la de quieto (fotos recortadas al borde).
 const POSE_HEIGHTS = {
-	NOAH: { punch: 1.0, punch_up: 1.06, punch_down: 1.0, kick: 1.0, kick_2: 0.8 },
+	NOAH: { punch: 1.0, punch_up: 1.06, punch_down: 1.0, kick: 1.0, kick_2: 0.8, kick_down: 0.8 },
 };
 
 export class Renderer2D {
@@ -1480,6 +1480,10 @@ export class Renderer2D {
 		// NOAH: segundo frame de la patada normal, justo antes de colocar el ancla
 		if (f.char_name.toUpperCase() === "NOAH" && f.state === Fighter.St.KICK && f.stance === "stand" && f.frame >= f.data().startup) {
 			out.push("kick_2");
+		}
+		// NOAH: patada abajo (la que detona el ancla), un solo frame
+		if (f.char_name.toUpperCase() === "NOAH" && f.state === Fighter.St.KICK && (f.stance === "crouch" || f.stance === "down" || f.stance === "air_down")) {
+			out.push("kick_down");
 		}
 		if (f.is_attack_state()) {
 			out.push(`${s}_${f.stance}`);
