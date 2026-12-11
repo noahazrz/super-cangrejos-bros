@@ -1,6 +1,6 @@
 # Super Cangrejos Bros WEB — Control de versiones
 
-Versión actual: **0.13.10** — Alpha 0.13.10
+Versión actual: **0.13.11** — Alpha 0.13.11
 Última actualización: 2026-12-11
 
 La fuente de verdad para el código es `src/version.js` (`APP_VERSION`, `APP_VERSION_LABEL`, `APP_BUILD`).
@@ -25,6 +25,10 @@ La etiqueta visible en el menú principal usa `APP_VERSION_LABEL`.
 6. No borres entradas antiguas del historial.
 
 ## Historial
+
+### 0.13.11 — 2026-12-11
+- fix sonido spear de Fraga air_dash; mover Olot/Barcelona a slots 21-22
+
 
 ### 0.13.10 — 2026-12-11
 - añadir mapa Barcelona (skyline) con foto de Wikimedia Commons

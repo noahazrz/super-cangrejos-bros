@@ -496,6 +496,8 @@ export class Fighter {
 		this.hit_flash = 0;
 		this.pogo_flash = 0;
 		this.fraga_air_cd = 0;
+		this.fraga_spear_sfx = 0;
+		this.fraga_mace_sfx = false;
 		this.hit_slash_fx = 0;
 		this.hit_slash_fx_stance = "stand";
 		this.double_jump_fx = 0;
@@ -626,6 +628,8 @@ export class Fighter {
 		this.hit_flash = 0;
 		this.pogo_flash = 0;
 		this.fraga_air_cd = 0;
+		this.fraga_spear_sfx = 0;
+		this.fraga_mace_sfx = false;
 		this.hit_slash_fx = 0;
 		this.hit_slash_fx_stance = "stand";
 		this.double_jump_fx = 0;
@@ -956,6 +960,10 @@ export class Fighter {
 		this.stance = new_stance;
 		this.frame = 0;
 		this.hit_done = false;
+		// Sonido spear para la patada aérea que impulsa a Fraga
+		if (this.char_name.toUpperCase() === "FRAGA" && new_state === Fighter.St.KICK && new_stance === "air_dash") {
+			this.fraga_spear_sfx = 2;
+		}
 		if (new_stance.startsWith("air")) {
 			this.air_attacked = true;
 			if (new_stance === "air_dive") this.dive_start_y = this.y;
@@ -1340,7 +1348,7 @@ export class Fighter {
 							this._start_attack(St.KICK, stance);
 							if (stance === "air_dash") {
 								this.fraga_air_cd = 12; // 0,2 s a 60 fps
-								this.fraga_spear_sfx = true;
+								this.fraga_spear_sfx = 2; // disparar en _sound_events al entrar en KICK
 							}
 						}
 					}

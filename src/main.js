@@ -1,12 +1,12 @@
 import { AudioManager } from "./audio_manager.js";
-import { BotAI } from "./bot_ai.js?v=0.13.10";
+import { BotAI } from "./bot_ai.js?v=0.13.11";
 import {
 	Color, PI, Rect2, TAU, Vector2, clamp,
 	isTouchDevice, isValidIntString, lerp, randfRange, randiRange, resPath,
 } from "./core.js";
 import { DiscordRPC } from "./discord_rpc.js";
-import { Duel3D } from "./duel3d.js?v=0.13.10";
-import { Fighter } from "./fighter.js?v=0.13.10";
+import { Duel3D } from "./duel3d.js?v=0.13.11";
+import { Fighter } from "./fighter.js?v=0.13.11";
 import {
 	ACTION_ORDER, DEFAULT_P1_KEYS, DEFAULT_P1_PAD, DEFAULT_P2_KEYS, DEFAULT_P2_PAD,
 	InputManager, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y,
@@ -17,14 +17,14 @@ import {
 	setMouseButton, setPhysicalKey,
 } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { NetworkUI } from "./network_ui.js?v=0.13.10";
-import { Renderer2D } from "./renderer2d.js?v=0.13.10";
+import { NetworkUI } from "./network_ui.js?v=0.13.11";
+import { Renderer2D } from "./renderer2d.js?v=0.13.11";
 import { StageData } from "./stage_data.js";
-import { TRAINING_DUMMY, TRAINING_OPTIONS } from "./training.js?v=0.13.10";
-import { TouchControls } from "./touch_controls.js?v=0.13.10";
-import { TypingKeyboard } from "./typing_keyboard.js?v=0.13.10";
-import { UIManager } from "./ui_manager.js?v=0.13.10";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.13.10";
+import { TRAINING_DUMMY, TRAINING_OPTIONS } from "./training.js?v=0.13.11";
+import { TouchControls } from "./touch_controls.js?v=0.13.11";
+import { TypingKeyboard } from "./typing_keyboard.js?v=0.13.11";
+import { UIManager } from "./ui_manager.js?v=0.13.11";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.13.11";
 
 const W = 1152.0;
 const H = 648.0;
@@ -630,9 +630,6 @@ class SuperCangrejosApp {
 			if (f.state === Fighter.St.PUNCH) this._play_sfx(this._fx_names(f, "punch", f.stance));
 			else if (f.state === Fighter.St.KICK) {
 				this._play_sfx(this._fx_names(f, "kick", f.stance));
-				if (f.char_name.toUpperCase() === "FRAGA" && f.stance === "air_dash") {
-					this._play_sfx(["fraga_spear"]);
-				}
 			}
 			else if (f.state === Fighter.St.GRAB) this._play_sfx(this._fx_names(f, "punch", "stand"));
 			else if (f.state === Fighter.St.JUMP) {
@@ -640,6 +637,11 @@ class SuperCangrejosApp {
 					this._play_sfx(this._fx_names(f, "jump"));
 				}
 			}
+		}
+		// Fraga: spear al hacer la patada aérea que impulsa (air_dash)
+		if ((f.fraga_spear_sfx | 0) > 0) {
+			f.fraga_spear_sfx = 0;
+			this._play_sfx(["fraga_spear"]);
 		}
 		this.last_state.set(f, f.state);
 	}
@@ -1843,6 +1845,7 @@ class SuperCangrejosApp {
 			pf: f.pogo_flash | 0,
 			og: f.on_ground ? 1 : 0,
 			fms: f.fraga_mace_sfx ? 1 : 0,
+			fss: (f.fraga_spear_sfx | 0) > 0 ? 1 : 0,
 		};
 	}
 
@@ -2033,6 +2036,7 @@ class SuperCangrejosApp {
 		if (d.pf !== undefined) f.pogo_flash = d.pf | 0;
 		if (d.og !== undefined) f.on_ground = Boolean(d.og);
 		if (d.fms !== undefined) f.fraga_mace_sfx = Boolean(d.fms);
+		if (d.fss !== undefined) f.fraga_spear_sfx = d.fss ? 2 : 0;
 		f.hit_flash = d.hf !== undefined
 			? (d.hf | 0)
 			: ((f.state === Fighter.St.HIT && f.frame <= 10) ? 1 : 0);
