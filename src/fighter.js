@@ -498,6 +498,7 @@ export class Fighter {
 		this.fraga_air_cd = 0;
 		this.fraga_spear_sfx = 0;
 		this.fraga_mace_sfx = false;
+		this.fraga_dive_land_t = 0;
 		this.hit_slash_fx = 0;
 		this.hit_slash_fx_stance = "stand";
 		this.double_jump_fx = 0;
@@ -630,6 +631,7 @@ export class Fighter {
 		this.fraga_air_cd = 0;
 		this.fraga_spear_sfx = 0;
 		this.fraga_mace_sfx = false;
+		this.fraga_dive_land_t = 0;
 		this.hit_slash_fx = 0;
 		this.hit_slash_fx_stance = "stand";
 		this.double_jump_fx = 0;
@@ -1100,6 +1102,7 @@ export class Fighter {
 		if (this.hit_flash > 0) this.hit_flash -= 1;
 		if (this.pogo_flash > 0) this.pogo_flash -= 1;
 		if ((this.fraga_air_cd | 0) > 0) this.fraga_air_cd -= 1;
+		if ((this.fraga_dive_land_t | 0) > 0) this.fraga_dive_land_t -= 1;
 		if (this.hit_slash_fx > 0) this.hit_slash_fx -= 1;
 		if (this.double_jump_fx > 0) this.double_jump_fx -= 1;
 		if (this.state !== St.HIT && this.stun > 0) this.stun = 0;
@@ -1280,6 +1283,20 @@ export class Fighter {
 					this.vx = this.facing * Fighter.FRAGA_AIR_DASH_SPEED * (this.buff_timer > 0 ? 1.2 : 1.0);
 					this.vy = 0.0;
 				} else if (this.stance === "air_dive") {
+					if (this.on_ground && this.char_name.toUpperCase() === "FRAGA" && this.hit_done) {
+						// Mantener pose del mazazo tras aterrizar (0.5s)
+						this.vx = 0.0;
+						this.vy = 0.0;
+						// congelar frame para que no termine por recovery
+						const dtDive = this.data();
+						this.frame = (dtDive.startup | 0) + (dtDive.active | 0);
+						if ((this.fraga_dive_land_t | 0) <= 0) {
+							this.state = St.IDLE;
+							this.stance = "stand";
+							this.vx = 0.0;
+						}
+						break;
+					}
 					// FRAGA: picado recto hacia abajo
 					this.vx = 0.0;
 					this.vy = Fighter.FRAGA_DIVE_SPEED;
@@ -1347,7 +1364,7 @@ export class Fighter {
 							const stance = this.inp.down ? "air_dive" : "air_dash";
 							this._start_attack(St.KICK, stance);
 							if (stance === "air_dash") {
-								this.fraga_air_cd = 12; // 0,2 s a 60 fps
+								this.fraga_air_cd = 24; // 0,4 s a 60 fps
 								this.fraga_spear_sfx = 2; // disparar en _sound_events al entrar en KICK
 							}
 						}
@@ -1458,7 +1475,16 @@ export class Fighter {
 					this.jumps_left = this.max_jumps;
 					this.dash_charges = this.max_dash_charges();
 					this.air_attacked = false;
-					if (this.state === St.JUMP || (this.is_attack_state() && this.stance.startsWith("air"))) {
+					const wasFragaDive = this.char_name.toUpperCase() === "FRAGA" && this.state === St.KICK && this.stance === "air_dive";
+					if (wasFragaDive) {
+						// Aterriza el mazazo: mantener pose 0.5s en el suelo
+						this.state = St.KICK;
+						this.stance = "air_dive";
+						this.hit_done = true;
+						this.vx = 0.0;
+						this.fraga_dive_land_t = 30;
+						this.frame = (this.data().startup | 0) + (this.data().active | 0);
+					} else if (this.state === St.JUMP || (this.is_attack_state() && this.stance.startsWith("air"))) {
 						if (this.is_madeline() && this.state === St.KICK && this.frame <= 13 && Math.abs(this.dash_dir_x) > 0.1) {
 							this.stance = this.dash_dir_y > 0.2 ? "down" : "stand";
 						} else {
