@@ -1,8 +1,8 @@
 import { Color, PI, Rect2, TAU, Vector2, clamp, isValidIntString, lerp } from "./core.js";
-import { Fighter } from "./fighter.js?v=0.13.4";
+import { Fighter } from "./fighter.js?v=0.13.6";
 import { InputManager } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.13.4";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.13.6";
 
 const FONT_FAMILY = '"Segoe UI", system-ui, -apple-system, sans-serif';
 
@@ -44,6 +44,7 @@ const MADELINE_HAIR_SCALES = [0.78, 0.56, 0.38];
 
 // Altura de cada pose respecto a la de quieto (fotos recortadas al borde).
 const POSE_HEIGHTS = {
+	FRAGA: { dash_kick: 1.0, dive_kick: 1.0 },
 	NOAH: { punch: 1.0, punch_up: 1.06, punch_down: 1.0, kick: 1.0, kick_2: 0.8, kick_down: 0.8 },
 };
 
@@ -407,7 +408,7 @@ export class Renderer2D {
 		const now = this._nowMs();
 		let state = this._madelineHair.get(f);
 		if (!state) {
-			state = { nodes: [], initialized: false, lastMs: now };
+			state = { nodes: [], initialized: false, lastMs: now, world: this.app.world_mode };
 			this._madelineHair.set(f, state);
 		}
 
@@ -415,7 +416,8 @@ export class Renderer2D {
 		state.lastMs = now;
 		const step = clamp(dtSec * 60.0, 0.25, 2.5);
 
-		if (!state.initialized || state.nodes.length !== MADELINE_HAIR_SCALES.length + 1 || state.nodes[0].distanceTo(headWorld) > 160.0) {
+		const world = Boolean(this.app.world_mode);
+		if (!state.initialized || state.world !== world || state.nodes.length !== MADELINE_HAIR_SCALES.length + 1 || state.nodes[0].distanceTo(headWorld) > 160.0) {
 			state.nodes = [];
 			for (let i = 0; i <= MADELINE_HAIR_SCALES.length; i++) {
 				state.nodes.push(new Vector2(
@@ -424,6 +426,7 @@ export class Renderer2D {
 				));
 			}
 			state.initialized = true;
+			state.world = world;
 		} else {
 			state.nodes[0] = headWorld.clone();
 			const isDashing = f.state === Fighter.St.KICK && f.frame <= 14;
@@ -1426,6 +1429,10 @@ export class Renderer2D {
 	_sprite_candidates(f) {
 		const s = this._get_state_string(f.state);
 		const out = [];
+		if (f.char_name.toUpperCase() === "FRAGA" && f.state === Fighter.St.KICK) {
+			if (f.stance === "air_dash") out.push("dash_kick");
+			else if (f.stance === "air_dive") out.push("dive_kick");
+		}
 		if (f.is_madeline()) {
 			if (f.state === Fighter.St.IDLE) {
 				const idx = Math.floor(this._nowMs() / 130) % 6;
@@ -2338,8 +2345,15 @@ export class Renderer2D {
 			const h = is_madeline ? 58.0 : (is_yose ? 150.0 * bs : 108.0);
 			const w = this._texW(tex) * (h / this._texH(tex));
 			const mod = is_hit ? new Color(1.0, 0.3, 0.3, 1.0) : (blinkOut ? new Color(1, 1, 1, 0.45) : Color.WHITE);
-			this._applyTransform(new Vector2(px, py), 0.0, new Vector2(d, 1.0));
-			this._drawTextureRect(tex, new Rect2(-w * 0.5, -h, w, h), mod, is_madeline);
+			const origin = new Vector2(px, py);
+			const rect = new Rect2(-w * 0.5, -h, w, h);
+			if (is_madeline) {
+				const hairMode = victim.buff_timer > 0 ? "pink" : ((victim.dash_charges | 0) <= 0 ? "cyan" : "red");
+				// Usar pelo estático aquí: fiable en modo pantalla (carnaval) y sin depender del estado world/screen.
+				this._drawMadelineStaticHair(origin, d, w, h, pose, hairMode, is_hit, 0.0, 1.0);
+			}
+			this._applyTransform(origin, 0.0, new Vector2(d, 1.0));
+			this._drawTextureRect(tex, rect, mod, is_madeline);
 			this._resetTransform();
 		} else {
 			const col = is_hit ? Color.fromHex("ff3333") : victim.color;

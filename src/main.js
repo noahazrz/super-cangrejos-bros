@@ -1,12 +1,12 @@
 import { AudioManager } from "./audio_manager.js";
-import { BotAI } from "./bot_ai.js?v=0.13.4";
+import { BotAI } from "./bot_ai.js?v=0.13.6";
 import {
 	Color, PI, Rect2, TAU, Vector2, clamp,
 	isTouchDevice, isValidIntString, lerp, randfRange, randiRange, resPath,
 } from "./core.js";
 import { DiscordRPC } from "./discord_rpc.js";
-import { Duel3D } from "./duel3d.js?v=0.13.4";
-import { Fighter } from "./fighter.js?v=0.13.4";
+import { Duel3D } from "./duel3d.js?v=0.13.6";
+import { Fighter } from "./fighter.js?v=0.13.6";
 import {
 	ACTION_ORDER, DEFAULT_P1_KEYS, DEFAULT_P1_PAD, DEFAULT_P2_KEYS, DEFAULT_P2_PAD,
 	InputManager, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y,
@@ -17,14 +17,14 @@ import {
 	setMouseButton, setPhysicalKey,
 } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { NetworkUI } from "./network_ui.js?v=0.13.4";
-import { Renderer2D } from "./renderer2d.js?v=0.13.4";
+import { NetworkUI } from "./network_ui.js?v=0.13.6";
+import { Renderer2D } from "./renderer2d.js?v=0.13.6";
 import { StageData } from "./stage_data.js";
-import { TRAINING_DUMMY, TRAINING_OPTIONS } from "./training.js?v=0.13.4";
-import { TouchControls } from "./touch_controls.js?v=0.13.4";
-import { TypingKeyboard } from "./typing_keyboard.js?v=0.13.4";
-import { UIManager } from "./ui_manager.js?v=0.13.4";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.13.4";
+import { TRAINING_DUMMY, TRAINING_OPTIONS } from "./training.js?v=0.13.6";
+import { TouchControls } from "./touch_controls.js?v=0.13.6";
+import { TypingKeyboard } from "./typing_keyboard.js?v=0.13.6";
+import { UIManager } from "./ui_manager.js?v=0.13.6";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.13.6";
 
 const W = 1152.0;
 const H = 648.0;
@@ -72,6 +72,8 @@ const KNOWN_SPRITES = new Set([
 	"sprites/dedin/dedin_ultimate.png",
 	"sprites/dedin/dedin_walking_1.png",
 	"sprites/dedin/dedin_walking_2.png",
+	"sprites/fraga/fraga_dash_kick.png",
+	"sprites/fraga/fraga_dive_kick.png",
 	"sprites/fraga/fraga_idle.png",
 	"sprites/fraga/fraga_jump.png",
 	"sprites/fraga/fraga_kick.png",
@@ -1284,6 +1286,7 @@ class SuperCangrejosApp {
 	_on_menu_button() {
 		switch (this.page) {
 			case Page.FIGHT:
+				if (this.round_over) break; // no pausar en la pantalla de resultado
 				this.previous_page = Page.FIGHT;
 				this.page = Page.PAUSE;
 				this.pause_idx = 0;
@@ -1606,6 +1609,10 @@ class SuperCangrejosApp {
 			if (!isClient) {
 				this._update_undertale();
 				if (NetworkManager.is_online) this._send_game_state();
+			} else if (fighting && this.undertale.victim === this.p2) {
+				// El cliente (víctima) debe seguir enviando input durante la ulti Undertale
+				this.p2.inp = localInput();
+				NetworkManager.send_message({ type: "client_input", inp: this.p2.inp });
 			}
 			return;
 		}
@@ -1613,6 +1620,10 @@ class SuperCangrejosApp {
 			if (!isClient) {
 				this._update_carnaval();
 				if (NetworkManager.is_online) this._send_game_state();
+			} else if (fighting && this.carnaval.victim === this.p2) {
+				// El cliente (víctima) debe seguir enviando input durante la ulti Carnaval
+				this.p2.inp = localInput();
+				NetworkManager.send_message({ type: "client_input", inp: this.p2.inp });
 			}
 			return;
 		}
@@ -2166,7 +2177,21 @@ class SuperCangrejosApp {
 		for (const [a, d] of [[this.p1, this.p2], [this.p2, this.p1]]) {
 			if (a.is_active() && !a.hit_done && d.can_be_hit()) {
 				if (a.atk_hits(d.hurtbox())) {
-					this._apply_hit(a, d, a.data());
+					let atk = a.data();
+					const isDive = a.state === Fighter.St.KICK && a.stance === "air_dive";
+					if (isDive) {
+						// Daño según la altura de la que cae: cerca ≈ 5 %, muy alto ≈ 40 %
+						const k = clamp((a.y - a.dive_start_y) / Fighter.FRAGA_DIVE_MAX_FALL, 0.0, 1.0);
+						atk = { ...atk, dmg: lerp(Fighter.FRAGA_DIVE_MIN_DMG, Fighter.FRAGA_DIVE_MAX_DMG, Math.pow(k, 1.5)), push: 4.0 + 6.0 * k };
+					}
+					this._apply_hit(a, d, atk);
+					if (isDive) {
+						// Rebota un poco y termina el picado
+						a.state = Fighter.St.JUMP;
+						a.vy = -7.0;
+						a.vx = 0.0;
+						a.frame = 0;
+					}
 				}
 			}
 		}
@@ -2231,7 +2256,7 @@ class SuperCangrejosApp {
 		if (stance === "up" || stance === "air_up" || yagoUpHit) {
 			d.vx = pushDir * base_push * 0.4 * launch_mult;
 			d.vy = -11.5 * launch_mult;
-		} else if ((stance === "down" || stance === "crouch" || stance === "air_down") && !d.on_ground) {
+		} else if ((stance === "down" || stance === "crouch" || stance === "air_down" || stance === "air_dive") && !d.on_ground) {
 			d.vx = pushDir * base_push * 0.6 * launch_mult;
 			d.vy = 8.5 * launch_mult;
 		} else if (atk.knockdown) {

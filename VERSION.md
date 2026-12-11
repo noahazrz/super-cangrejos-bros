@@ -1,6 +1,6 @@
 # Super Cangrejos Bros WEB — Control de versiones
 
-Versión actual: **0.13.4** — Alpha 0.13.4
+Versión actual: **0.13.6** — Alpha 0.13.6
 Última actualización: 2026-12-11
 
 La fuente de verdad para el código es `src/version.js` (`APP_VERSION`, `APP_VERSION_LABEL`, `APP_BUILD`).
@@ -25,6 +25,14 @@ La etiqueta visible en el menú principal usa `APP_VERSION_LABEL`.
 6. No borres entradas antiguas del historial.
 
 ## Historial
+
+### 0.13.6 — 2026-12-11
+- Fraga: patada aérea propulsada y patada en picado con daño según altura
+
+
+### 0.13.5 — 2026-12-11
+- fix online: enviar input del cliente durante ultis undertale/carnaval; Madeline muestra pelo en la ulti carnaval de YOSERYAGO
+
 
 ### 0.13.4 — 2026-12-11
 - CPU de NOAH: coloca el ancla entre ella y el rival y la detona con patada abajo cuando el rival está en rango

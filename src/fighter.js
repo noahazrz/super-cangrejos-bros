@@ -44,6 +44,13 @@ export class Fighter {
 	static THROW_FRAMES = 16;
 
 	static COMMAND_BUFFER_MAX = 24;
+
+	// FRAGA: patada aérea propulsada (air_dash) y patada en picado (air_dive)
+	static FRAGA_AIR_DASH_SPEED = 13.0;
+	static FRAGA_DIVE_SPEED = 17.0;
+	static FRAGA_DIVE_MIN_DMG = 5.0;   // caída muy corta
+	static FRAGA_DIVE_MAX_DMG = 40.0;  // caída desde muy alto
+	static FRAGA_DIVE_MAX_FALL = 450.0; // px de caída para el daño máximo
 	static HCF_KICK_WINDOW = 7;
 
 	static mv(over) {
@@ -192,6 +199,8 @@ export class Fighter {
 			Fighter.set_hitbox(m, "kick", "air_side", 98.0, -58.0, 85.0);
 			Fighter.set_hitbox(m, "kick", "air_up", 78.0, -140.0, 80.0);
 			Fighter.set_hitbox(m, "kick", "air_down", 75.0, -20.0, 75.0);
+			m.kick.air_dash = Fighter.mv({ startup: 2, active: 10, recovery: 5, dmg: 9, stun: 16, reach: 92.0, hy: -90.0, hh: 70.0, push: 10.0, air_vy: 0.0 });
+			m.kick.air_dive = Fighter.mv({ startup: 1, active: 400, recovery: 8, dmg: 5, stun: 18, reach: 64.0, hy: -45.0, hh: 95.0, push: 5.0, air_vy: 10.0 });
 		} else if (key === "PRIETO" || key === "YELLOW") {
 			Fighter.set_hitbox(m, "kick", "stand", 82.0, -70.0, 38.0);
 			Fighter.set_hitbox(m, "kick", "side", 82.0, -70.0, 38.0);
@@ -534,6 +543,7 @@ export class Fighter {
 		this.jumps_left = 2;
 		this.stance = "stand";
 		this.air_attacked = false;
+		this.dive_start_y = 0.0;
 
 		this._char_name = "";
 
@@ -790,7 +800,7 @@ export class Fighter {
 			return new Rect2(0.0, c.y - hh * 0.5, Fighter.WORLD_W, hh);
 		}
 		let rx;
-		if (this.stance === "up" || this.stance === "air_up" || this.stance === "down" || this.stance === "crouch" || this.stance === "air_down") {
+		if (this.stance === "up" || this.stance === "air_up" || this.stance === "down" || this.stance === "crouch" || this.stance === "air_down" || this.stance === "air_dive") {
 			rx = this.x - w * 0.5;
 		} else {
 			rx = this.facing === 1 ? this.x + 8.0 : this.x - 8.0 - w;
@@ -946,6 +956,7 @@ export class Fighter {
 		this.hit_done = false;
 		if (new_stance.startsWith("air")) {
 			this.air_attacked = true;
+			if (new_stance === "air_dive") this.dive_start_y = this.y;
 			const mv_data = this.data();
 			if (mv_data.air_vy !== undefined) {
 				this.vy = Number(mv_data.air_vy);
@@ -1253,7 +1264,15 @@ export class Fighter {
 					}
 					break;
 				}
-				if (this.stance.startsWith("air")) {
+				if (this.stance === "air_dash") {
+					// FRAGA: propulsado hacia donde mira
+					this.vx = this.facing * Fighter.FRAGA_AIR_DASH_SPEED * (this.buff_timer > 0 ? 1.2 : 1.0);
+					this.vy = 0.0;
+				} else if (this.stance === "air_dive") {
+					// FRAGA: picado recto hacia abajo
+					this.vx = 0.0;
+					this.vy = Fighter.FRAGA_DIVE_SPEED;
+				} else if (this.stance.startsWith("air")) {
 					if (dirx !== 0) {
 						this.vx = lerp(this.vx, dirx * eff_spd * 0.95, 0.14);
 						this.facing = dirx;
@@ -1309,7 +1328,13 @@ export class Fighter {
 				}
 				if (this.is_madeline() && p_kick && this.dash_charges > 0) {
 					this._start_madeline_dash(false);
-				} else if (!this.air_attacked && this.char_name.toUpperCase() !== "FRAGA") {
+				} else if (this.char_name.toUpperCase() === "FRAGA") {
+					// Patada en el aire: impulso hacia delante, o picado si pulsa abajo
+					if (p_kick) {
+						if (dirx !== 0) this.facing = dirx;
+						this._start_attack(St.KICK, this.inp.down ? "air_dive" : "air_dash");
+					}
+				} else if (!this.air_attacked) {
 					const upperName = this.char_name.toUpperCase();
 					const can_kick_air = upperName !== "PRIETO" && upperName !== "YELLOW" && upperName !== "MADELINE";
 					const air_atk = p_punch ? St.PUNCH : (p_kick && can_kick_air ? St.KICK : St.IDLE);
@@ -1397,7 +1422,8 @@ export class Fighter {
 		}
 
 		const dashingMadeline = this.is_madeline() && this.state === St.KICK && this.frame <= 13;
-		if (!this.on_ground && !dashingMadeline) {
+		const fragaAirMove = this.state === St.KICK && (this.stance === "air_dash" || this.stance === "air_dive");
+		if (!this.on_ground && !dashingMadeline && !fragaAirMove) {
 			if (this.vy < 0.0) this.vy += Fighter.GRAVITY_UP;
 			else this.vy += Fighter.GRAVITY_FALL;
 		}
