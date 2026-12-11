@@ -1,8 +1,8 @@
 import { Color, PI, Rect2, TAU, Vector2, clamp, isValidIntString, lerp } from "./core.js";
-import { Fighter } from "./fighter.js?v=0.13.12";
+import { Fighter } from "./fighter.js?v=0.13.13";
 import { InputManager } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.13.12";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.13.13";
 
 const FONT_FAMILY = '"Segoe UI", system-ui, -apple-system, sans-serif';
 
@@ -2548,14 +2548,6 @@ export class Renderer2D {
 					this._applyTransform(hp, 0.0, new Vector2(d, 1.0));
 					this._drawTextureRect(htex, new Rect2(-hw * 0.5, -hh * 0.5, hw, hh));
 					this._resetTransform();
-				} else {
-					const pulse = 0.85 + 0.15 * Math.sin(t * 0.35);
-					const rr = Number(cfg.radius ?? 18.0) * pulse;
-					this._drawCircle(hp, rr * 1.65, Color.fromHex("e63946", 0.16));
-					this._drawCircle(hp, rr * 1.25, Color.fromHex("ff7b00", 0.32));
-					this._drawCircle(hp, rr, Color.fromHex("ffd166", 0.82));
-					this._drawCircle(hp, rr * 0.58, Color.WHITE);
-					this._drawArc(hp, rr * 1.35, -PI * 0.75, PI * 0.75, Color.fromHex("e63946"), 3.0);
 				}
 				continue;
 			}

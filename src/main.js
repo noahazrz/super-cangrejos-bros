@@ -1,12 +1,12 @@
 import { AudioManager } from "./audio_manager.js";
-import { BotAI } from "./bot_ai.js?v=0.13.12";
+import { BotAI } from "./bot_ai.js?v=0.13.13";
 import {
 	Color, PI, Rect2, TAU, Vector2, clamp,
 	isTouchDevice, isValidIntString, lerp, randfRange, randiRange, resPath,
 } from "./core.js";
 import { DiscordRPC } from "./discord_rpc.js";
-import { Duel3D } from "./duel3d.js?v=0.13.12";
-import { Fighter } from "./fighter.js?v=0.13.12";
+import { Duel3D } from "./duel3d.js?v=0.13.13";
+import { Fighter } from "./fighter.js?v=0.13.13";
 import {
 	ACTION_ORDER, DEFAULT_P1_KEYS, DEFAULT_P1_PAD, DEFAULT_P2_KEYS, DEFAULT_P2_PAD,
 	InputManager, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y,
@@ -17,14 +17,14 @@ import {
 	setMouseButton, setPhysicalKey,
 } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { NetworkUI } from "./network_ui.js?v=0.13.12";
-import { Renderer2D } from "./renderer2d.js?v=0.13.12";
+import { NetworkUI } from "./network_ui.js?v=0.13.13";
+import { Renderer2D } from "./renderer2d.js?v=0.13.13";
 import { StageData } from "./stage_data.js";
-import { TRAINING_DUMMY, TRAINING_OPTIONS } from "./training.js?v=0.13.12";
-import { TouchControls } from "./touch_controls.js?v=0.13.12";
-import { TypingKeyboard } from "./typing_keyboard.js?v=0.13.12";
-import { UIManager } from "./ui_manager.js?v=0.13.12";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.13.12";
+import { TRAINING_DUMMY, TRAINING_OPTIONS } from "./training.js?v=0.13.13";
+import { TouchControls } from "./touch_controls.js?v=0.13.13";
+import { TypingKeyboard } from "./typing_keyboard.js?v=0.13.13";
+import { UIManager } from "./ui_manager.js?v=0.13.13";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.13.13";
 
 const W = 1152.0;
 const H = 648.0;
@@ -611,8 +611,8 @@ class SuperCangrejosApp {
 		return this.audio.fx_names(f, event, variant);
 	}
 
-	_play_sfx(names) {
-		this.audio.play_sfx(names);
+	_play_sfx(names, volume = 1.0) {
+		this.audio.play_sfx(names, volume);
 	}
 
 	_update_music() {
@@ -643,7 +643,7 @@ class SuperCangrejosApp {
 		// Fraga: spear al hacer la patada aérea que impulsa (air_dash)
 		if ((f.fraga_spear_sfx | 0) > 0) {
 			f.fraga_spear_sfx = 0;
-			this._play_sfx(["fraga_spear"]);
+			this._play_sfx(["fraga_spear"], 2.0);
 		}
 		this.last_state.set(f, f.state);
 	}

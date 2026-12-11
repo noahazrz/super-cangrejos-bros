@@ -130,7 +130,7 @@ export class AudioManager {
 		return out;
 	}
 
-	play_sfx(names) {
+	play_sfx(names, volume = 1.0) {
 		if (!this.ctx || !this.sfxGain) return;
 		if (this.ctx.state === "suspended") return;
 		const s = this.find_sound(names);
@@ -139,7 +139,14 @@ export class AudioManager {
 			const src = this.ctx.createBufferSource();
 			src.buffer = s;
 			src.playbackRate.value = randfRange(0.96, 1.04);
-			src.connect(this.sfxGain);
+			let out = this.sfxGain;
+			if (volume !== 1.0) {
+				const g = this.ctx.createGain();
+				g.gain.value = volume;
+				g.connect(this.sfxGain);
+				out = g;
+			}
+			src.connect(out);
 			src.start(0);
 		} catch {
 			// Ignore transient Web Audio playback failures

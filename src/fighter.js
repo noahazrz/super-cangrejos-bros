@@ -145,7 +145,7 @@ export class Fighter {
 	}
 
 	static CHAR_STATS = {
-		FRAGA: { walk_speed: 4.0, jump_v: -13.2, double_jump_v: -12.5, max_jumps: 1, weight: 1.15, ult_damage_needed: 90.0, ult_gain_mult: 1.1 },
+		FRAGA: { walk_speed: 4.0, jump_v: -13.2, double_jump_v: -12.5, weight: 1.15, ult_damage_needed: 90.0, ult_gain_mult: 1.1 },
 		ALBA: { walk_speed: 4.6, jump_v: -15.0, double_jump_v: -14.2, weight: 0.92, ult_damage_needed: 100.0, ult_gain_mult: 1.0 },
 		DARIA: { walk_speed: 4.0, jump_v: -14.5, double_jump_v: -13.5, weight: 1.0, ult_damage_needed: 95.0, ult_gain_mult: 1.05 },
 		PRIETO: { walk_speed: 2.8, jump_v: -12.5, double_jump_v: -11.0, weight: 2.0, ult_damage_needed: 130.0, ult_gain_mult: 0.85 },
