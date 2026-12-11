@@ -5,8 +5,8 @@ import {
 	isTouchDevice, isValidIntString, lerp, randfRange, randiRange, resPath,
 } from "./core.js";
 import { DiscordRPC } from "./discord_rpc.js";
-import { Duel3D } from "./duel3d.js?v=0.12.5";
-import { Fighter } from "./fighter.js?v=0.12.5";
+import { Duel3D } from "./duel3d.js?v=0.12.6";
+import { Fighter } from "./fighter.js?v=0.12.6";
 import {
 	ACTION_ORDER, DEFAULT_P1_KEYS, DEFAULT_P1_PAD, DEFAULT_P2_KEYS, DEFAULT_P2_PAD,
 	InputManager, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y,
@@ -17,13 +17,13 @@ import {
 	setMouseButton, setPhysicalKey,
 } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { NetworkUI } from "./network_ui.js?v=0.12.5";
-import { Renderer2D } from "./renderer2d.js?v=0.12.5";
+import { NetworkUI } from "./network_ui.js?v=0.12.6";
+import { Renderer2D } from "./renderer2d.js?v=0.12.6";
 import { StageData } from "./stage_data.js";
-import { TouchControls } from "./touch_controls.js?v=0.12.5";
-import { TypingKeyboard } from "./typing_keyboard.js?v=0.12.5";
-import { UIManager } from "./ui_manager.js?v=0.12.5";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.5";
+import { TouchControls } from "./touch_controls.js?v=0.12.6";
+import { TypingKeyboard } from "./typing_keyboard.js?v=0.12.6";
+import { UIManager } from "./ui_manager.js?v=0.12.6";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.12.6";
 
 const W = 1152.0;
 const H = 648.0;
@@ -189,7 +189,9 @@ const KNOWN_SPRITES = new Set([
 	"sprites/noah/noah_anchor_charged.png",
 	"sprites/noah/noah_idle.png",
 	"sprites/noah/noah_kick.png",
+	"sprites/noah/noah_kick_2.png",
 	"sprites/noah/noah_particle.png",
+	"sprites/noah/noah_punch.png",
 	"sprites/noah/noah_punch_down.png",
 	"sprites/noah/noah_punch_up.png",
 	"sprites/noah/noah_walking_1.png",
@@ -2009,8 +2011,18 @@ class SuperCangrejosApp {
 		}
 		[this.p1, this.p2].forEach((f, o) => {
 			const stance = f.kick_event;
+			if (!stance) return;
+			// La patada normal coloca el ancla al acabar el segundo frame
+			if (stance === "stand" && f.char_name.toUpperCase() === "NOAH" && f.state === Fighter.St.KICK && f.stance === "stand") {
+				const dt = f.data();
+				if (f.frame < dt.startup + dt.active) return;
+			} else if (stance === "stand" && f.state !== Fighter.St.KICK) {
+				// Patada interrumpida: no se coloca
+				f.kick_event = "";
+				return;
+			}
 			f.kick_event = "";
-			if (!stance || this.round_over || f.char_name.toUpperCase() !== "NOAH") return;
+			if (this.round_over || f.char_name.toUpperCase() !== "NOAH") return;
 			const an = this.anchors.find((n) => n.o === o && n.boom < 0);
 			if (!an && stance === "stand") {
 				// Solo si delante hay suelo
