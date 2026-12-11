@@ -1,6 +1,6 @@
 # Super Cangrejos Bros WEB — Control de versiones
 
-Versión actual: **0.13.2** — Alpha 0.13.2
+Versión actual: **0.13.3** — Alpha 0.13.3
 Última actualización: 2026-12-11
 
 La fuente de verdad para el código es `src/version.js` (`APP_VERSION`, `APP_VERSION_LABEL`, `APP_BUILD`).
@@ -25,6 +25,10 @@ La etiqueta visible en el menú principal usa `APP_VERSION_LABEL`.
 6. No borres entradas antiguas del historial.
 
 ## Historial
+
+### 0.13.3 — 2026-12-11
+- Retrato de Hollow Knight (hollowknight_select.png) en selección; el HUD de combate usa el retrato de selección de cada luchador
+
 
 ### 0.13.2 — 2026-12-11
 - Menú de selección: retrato de YOSERYAGO cambiado (yoseryago_select.png), solo en la selección

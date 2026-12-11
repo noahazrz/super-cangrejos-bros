@@ -1,9 +1,9 @@
 import { isValidIntString } from "./core.js";
-import { TRAINING_OPTIONS } from "./training.js?v=0.13.2";
-import { Fighter } from "./fighter.js?v=0.13.2";
+import { TRAINING_OPTIONS } from "./training.js?v=0.13.3";
+import { Fighter } from "./fighter.js?v=0.13.3";
 import { ACTION_LABELS, ACTION_ORDER } from "./input_manager.js";
 import { NetworkManager } from "./network_manager.js";
-import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.13.2";
+import { APP_VERSION, APP_VERSION_LABEL } from "./version.js?v=0.13.3";
 
 function esc(str) {
 	return String(str ?? "")
@@ -177,10 +177,10 @@ export class UIManager {
 		return this.app.renderer.getPortraitUrl(key);
 	}
 
-	// Retrato SOLO para el menú de selección de personajes (HUD, VS y resultado no lo usan).
+	// Retrato del menú de selección; el HUD de combate usa el mismo.
 	_selectPortraitUrl(c_name) {
 		const key = String(c_name || "").toUpperCase();
-		if (key === "MADELINE" || key === "YOSERYAGO") {
+		if (key === "MADELINE" || key === "YOSERYAGO" || key === "HOLLOWKNIGHT") {
 			return `sprites/${key.toLowerCase()}/${key.toLowerCase()}_select.png?v=${APP_VERSION}`;
 		}
 		return this._portraitUrl(c_name);
@@ -791,10 +791,10 @@ export class UIManager {
 		const p2 = a.p2;
 		const st = a.stages[a.stage_idx];
 
-		const p1Url = this._portraitUrl(p1.char_name);
-		const p2Url = this._portraitUrl(p2.char_name);
-		this._applyPortraitImg(els.p1Portrait, p1Url, this._isPixelChar(p1.char_name));
-		this._applyPortraitImg(els.p2Portrait, p2Url, this._isPixelChar(p2.char_name));
+		const p1Url = this._selectPortraitUrl(p1.char_name);
+		const p2Url = this._selectPortraitUrl(p2.char_name);
+		this._applyPortraitImg(els.p1Portrait, p1Url, this._isPixelSelectChar(p1.char_name));
+		this._applyPortraitImg(els.p2Portrait, p2Url, this._isPixelSelectChar(p2.char_name));
 
 		els.p1Tag.textContent = "P1";
 		els.p2Tag.textContent = NetworkManager.is_online ? "P2" : a.training ? "MUÑECO" : (a.vs_bot ? "CPU" : "P2");
