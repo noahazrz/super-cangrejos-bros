@@ -65,11 +65,11 @@ export class TouchControls {
 
 		const onTouchMove = (e) => {
 			if (!this.enabled || !this._shouldIntercept()) {
-			if (this.held.size > 0 || this.btn_fingers.size > 0 || this.stick_finger !== -1) {
-				this._release_all();
+				if (this.held.size > 0 || this.btn_fingers.size > 0 || this.stick_finger !== -1) {
+					this._release_all();
+				}
+				return;
 			}
-			return;
-		}
 			let handled = false;
 			for (const t of e.changedTouches) {
 				const p = this._clientToLogical(t.clientX, t.clientY);

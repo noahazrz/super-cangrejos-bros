@@ -1,7 +1,5 @@
 import { randfRange } from "./core.js";
 
-const SOUND_DIR = "sounds/";
-const SOUND_EXTS = ["wav", "ogg", "mp3"];
 const SFX_DB = 0.0;
 const MUSIC_DB = -10.0;
 
@@ -116,7 +114,7 @@ export class AudioManager {
 	find_sound(names) {
 		for (const n of names) {
 			const s = this.get_sound(n);
-			if (s != null) return s;
+			if (s) return s;
 		}
 		return null;
 	}
@@ -132,7 +130,7 @@ export class AudioManager {
 	}
 
 	play_sfx(names, volume = 1.0) {
-		if (!this.ctx || !this.sfxGain) return;
+		if (!names || !names.length || !this.ctx || !this.sfxGain) return;
 		if (this.ctx.state === "suspended") return;
 		const s = this.find_sound(names);
 		if (!s) return;

@@ -1,7 +1,7 @@
 # Super Cangrejos Bros WEB — Control de versiones
 
-Versión actual: **0.13.17** — Alpha 0.13.17
-Última actualización: 2026-12-11
+Versión actual: **0.13.18** — Alpha 0.13.18
+Última actualización: 2026-12-12
 
 La fuente de verdad para el código es `src/version.js` (`APP_VERSION`, `APP_VERSION_LABEL`, `APP_BUILD`).
 La etiqueta visible en el menú principal usa `APP_VERSION_LABEL`.
@@ -25,6 +25,10 @@ La etiqueta visible en el menú principal usa `APP_VERSION_LABEL`.
 6. No borres entradas antiguas del historial.
 
 ## Historial
+
+### 0.13.18 — 2026-12-12
+- optimización global: limpieza de audio/touch y verificación de sintaxis
+
 
 ### 0.13.17 — 2026-12-11
 - DARIA: cooldown de 5 s al lanzar moto, sin lanzar motos en modo moto y atropello (+50%) al chocar en modo moto
