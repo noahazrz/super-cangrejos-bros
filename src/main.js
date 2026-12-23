@@ -348,6 +348,14 @@ class SuperCangrejosApp {
 		this.blast_effects = [];
 		this.anchors = [];
 
+		// Online: throttling + interpolation for smoother guest experience
+		this._net_state_seq = 0;
+		this._net_last_applied_seq = -1;
+		this._net_send_accum = 0;
+		this._net_interp = null;
+		this._last_client_input_key = "";
+		this._last_client_input_at = 0;
+
 		this.cam_center = new Vector2(768.0, 432.0);
 		this.cam_zoom = 0.75;
 		this.world_mode = false;
@@ -1550,6 +1558,11 @@ class SuperCangrejosApp {
 		this.last_state.clear();
 		this._client_input_queue = [];
 		this._yose_pulse = null;
+		this._net_interp = null;
+		this._net_send_accum = 0;
+		this._net_last_applied_seq = -1;
+		this._last_client_input_key = "";
+		this._last_client_input_at = 0;
 		if (this.yose_keyboard) this.yose_keyboard.close();
 		this._update_camera(true);
 		this._play_sfx(["ready"]);
@@ -1593,6 +1606,31 @@ class SuperCangrejosApp {
 		return inp;
 	}
 
+	_net_update_interp() {
+		if (!this._net_interp || !this.p1 || !this.p2) return;
+		const it = this._net_interp;
+		const now = performance.now();
+		const t = Math.max(0, Math.min(1, (now - it.start) / Math.max(1, it.dur)));
+		const ease = t; // linear is fine for short snapshots
+		this.p1.x = it.from[0].x + (it.to[0].x - it.from[0].x) * ease;
+		this.p1.y = it.from[0].y + (it.to[0].y - it.from[0].y) * ease;
+		this.p2.x = it.from[1].x + (it.to[1].x - it.from[1].x) * ease;
+		this.p2.y = it.from[1].y + (it.to[1].y - it.from[1].y) * ease;
+		if (t >= 1) this._net_interp = null;
+	}
+
+	_net_guest_visual_step() {
+		// Keep moving platforms/wind visuals smooth between host snapshots.
+		if (!NetworkManager.is_online || NetworkManager.is_host) return;
+		if (!this.p1 || !this.p2) return;
+		if (this.page !== Page.FIGHT && !(this.page === Page.PAUSE) && !(this.page === Page.OPTIONS && this.previous_page === Page.PAUSE)) return;
+		if (this.duel_3d || Object.keys(this.undertale).length > 0 || Object.keys(this.carnaval).length > 0) return;
+		if (!this.active_platforms || this.active_platforms.length === 0) this._sync_stage_platforms();
+		this.stage_tick += 1;
+		StageData.update_platforms(this.active_platforms, this.stage_tick);
+		this.stage_wind = StageData.compute_wind(this.stages[this.stage_idx], this.stage_tick);
+	}
+
 	_physicsTick(delta) {
 		this._pollGamepads();
 		// An online match can't freeze: keep simulating behind the pause / options menus
@@ -1607,8 +1645,16 @@ class SuperCangrejosApp {
 				}
 			} else {
 				this._step_fight();
+				if (NetworkManager.is_online && !NetworkManager.is_host) {
+					this._net_update_interp();
+					this._net_guest_visual_step();
+				}
 				this._update_camera();
 			}
+		} else if (NetworkManager.is_online && !NetworkManager.is_host) {
+			// keep smoothing if snapshots arrive while not in active fight step
+			this._net_update_interp();
+			this._net_guest_visual_step();
 		}
 		this._update_music();
 	}
@@ -1632,7 +1678,7 @@ class SuperCangrejosApp {
 			if (fighting) {
 				this.p2.inp = localInput();
 				this._apply_yose_pulse(this.p2, 2);
-				NetworkManager.send_message({ type: "client_input", inp: this.p2.inp });
+				this._send_client_input(this.p2.inp);
 			}
 		}
 
@@ -1653,7 +1699,7 @@ class SuperCangrejosApp {
 			} else if (fighting && this.undertale.victim === this.p2) {
 				// El cliente (víctima) debe seguir enviando input durante la ulti Undertale
 				this.p2.inp = localInput();
-				NetworkManager.send_message({ type: "client_input", inp: this.p2.inp });
+				this._send_client_input(this.p2.inp);
 			}
 			return;
 		}
@@ -1664,7 +1710,7 @@ class SuperCangrejosApp {
 			} else if (fighting && this.carnaval.victim === this.p2) {
 				// El cliente (víctima) debe seguir enviando input durante la ulti Carnaval
 				this.p2.inp = localInput();
-				NetworkManager.send_message({ type: "client_input", inp: this.p2.inp });
+				this._send_client_input(this.p2.inp);
 			}
 			return;
 		}
@@ -1725,12 +1771,18 @@ class SuperCangrejosApp {
 
 		if (this.round_over) {
 			this.over_timer += 1;
+			if (NetworkManager.is_online && NetworkManager.is_host && this.over_timer === 1) {
+				this._send_game_state(true);
+			}
 			if (NetworkManager.is_online && NetworkManager.is_host && this.over_timer > this.ONLINE_SELECT_RETURN_FRAMES) {
 				this._online_return_to_select();
 			}
 		} else if (fighting && !this.training && (!NetworkManager.is_online || NetworkManager.is_host)) {
 			this.time_left -= 1;
-			if (this.time_left <= 0) this._end_round();
+			if (this.time_left <= 0) {
+				this._end_round();
+				if (NetworkManager.is_online && NetworkManager.is_host) this._send_game_state(true);
+			}
 		}
 	}
 
@@ -1817,6 +1869,17 @@ class SuperCangrejosApp {
 		}
 	}
 
+	_send_client_input(inp) {
+		if (!NetworkManager.is_online || NetworkManager.is_host || !inp) return;
+		const key = [inp.left,inp.right,inp.up,inp.down,inp.jump,inp.punch,inp.kick,inp.ultimate,inp.grab].map(v => v?1:0).join("");
+		const now = performance.now();
+		// Send on change, or keepalive every 100ms so host doesn't starve on dropped packets.
+		if (this._last_client_input_key === key && (now - (this._last_client_input_at || 0)) < 100) return;
+		this._last_client_input_key = key;
+		this._last_client_input_at = now;
+		NetworkManager.send_message({ type: "client_input", inp });
+	}
+
 	_send_menu_state() {
 		NetworkManager.send_message({
 			type: "menu_state",
@@ -1883,9 +1946,17 @@ class SuperCangrejosApp {
 		};
 	}
 
-	_send_game_state() {
+	_send_game_state(force = false) {
+		if (!NetworkManager.is_online || !NetworkManager.is_host) return;
+		if (!this.p1 || !this.p2) return;
+		const interval = (this.duel_3d || Object.keys(this.undertale).length > 0 || Object.keys(this.carnaval).length > 0) ? (1 / 30) : (1 / 20);
+		this._net_send_accum += 1 / 60;
+		if (!force && this._net_send_accum < interval) return;
+		this._net_send_accum = 0;
+		this._net_state_seq = (this._net_state_seq + 1) | 0;
 		NetworkManager.send_message({
 			type: "game_state",
+			seq: this._net_state_seq,
 			d1: this._get_fighter_dict(this.p1),
 			d2: this._get_fighter_dict(this.p2),
 			t: this.time_left, i: this.intro, h: this.hitstop,
@@ -2032,7 +2103,11 @@ class SuperCangrejosApp {
 
 	_apply_game_state(m) {
 		if (!this.p1 || !this.p2) return;
-		const before = [this.p1, this.p2].map((f) => ({ f, stocks: f.stocks, dmg: f.damage_percent }));
+		const seq = (m.seq | 0);
+		if (seq && seq <= this._net_last_applied_seq) return;
+		if (seq) this._net_last_applied_seq = seq;
+		const before = [this.p1, this.p2].map((f) => ({ f, stocks: f.stocks, dmg: f.damage_percent, x: f.x, y: f.y }));
+		const prev = before.map((b) => ({ x: b.x, y: b.y }));
 		this._apply_fighter_dict(this.p1, m.d1);
 		this._apply_fighter_dict(this.p2, m.d2);
 		this._apply_world_state(m);
@@ -2047,6 +2122,31 @@ class SuperCangrejosApp {
 		this.round_over = Boolean(m.r);
 		this.over_timer = m.o | 0;
 		this.result_text = String(m.rt || "");
+
+		// Interpolate remote visual state on guest to smooth 20/30hz snapshots.
+		const now = performance.now();
+		const instant = this.round_over || this.intro > 0 || m.dl || m.ut || m.cv || Object.keys(this.undertale).length > 0 || Object.keys(this.carnaval).length > 0;
+		if (instant) {
+			this._net_interp = null;
+			return;
+		}
+		const from = [ { x: prev[0].x, y: prev[0].y }, { x: prev[1].x, y: prev[1].y } ];
+		const to = [ { x: this.p1.x, y: this.p1.y }, { x: this.p2.x, y: this.p2.y } ];
+		// If teleport/KO/reset distance is huge, snap.
+		const bigJump = Math.hypot(to[0].x - from[0].x, to[0].y - from[0].y) > 260 || Math.hypot(to[1].x - from[1].x, to[1].y - from[1].y) > 260;
+		if (bigJump) {
+			this._net_interp = null;
+			return;
+		}
+		this._net_interp = {
+			start: now,
+			dur: 1000 / 20, // matches normal state send rate
+			from,
+			to,
+		};
+		// Start from previous visual position to avoid pops.
+		this.p1.x = from[0].x; this.p1.y = from[0].y;
+		this.p2.x = from[1].x; this.p2.y = from[1].y;
 	}
 
 	_apply_fighter_dict(f, d) {
@@ -2096,6 +2196,7 @@ class SuperCangrejosApp {
 		});
 		if (f.stocks <= 0) this._end_round();
 		else f.reset_fighter(768.0, 320.0);
+		if (NetworkManager.is_online && NetworkManager.is_host) this._send_game_state(true);
 	}
 
 	_end_round() {
